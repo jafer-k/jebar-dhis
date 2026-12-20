@@ -1,0 +1,2141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="theme-color" content="#0f766e">
+<title>Malaria Testing</title>
+<script src="https://unpkg.com/lucide@latest"></script>
+<style>
+:root{
+  --teal:#14b8a6; --dark-teal:#0f766e;
+  --teal-soft:#ccfbf1; --dark-teal-soft:#99f6e4;
+  --gray:#64748b; --gray-soft:#e2e8f0; --gray-bg:#f1f5f9;
+  --white:#ffffff; --black:#0f172a;
+  --excel:#217346; --excel-soft:#d1fae5;
+  --border:#e2e8f0; --text:#0f172a; --muted:#64748b;
+  --bg:#f1f5f9; --surface:#ffffff;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --gap:2px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%;overflow:hidden}
+body{
+  display:flex; flex-direction:column; gap:var(--gap);
+  background:var(--bg); color:var(--text);
+  font:11px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+
+/* ── Header ── */
+header{
+  display:flex; align-items:center; gap:6px;
+  padding:6px 8px; padding-top:calc(6px + env(safe-area-inset-top));
+  background:var(--teal-soft);
+  border-bottom:1px solid var(--dark-teal-soft);
+  box-shadow:0 1px 5px rgba(15,23,42,.10);
+  flex-shrink:0;
+}
+.logo{
+  width:26px; height:26px; border-radius:6px;
+  background:var(--dark-teal); color:var(--white);
+  display:grid; place-items:center; flex-shrink:0;
+  box-shadow:0 1px 3px rgba(15,118,110,.35);
+}
+.logo svg{width:15px; height:15px}
+.header-titles{
+  flex:1 1 0; min-width:0;
+  display:flex; flex-direction:column; gap:1px;
+}
+header h1{
+  margin:0; font-size:12px; font-weight:700; letter-spacing:-0.2px;
+  color:var(--dark-teal); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.subtitle{
+  font-size:9px; font-weight:600; letter-spacing:.2px;
+  color:var(--dark-teal); opacity:.72;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+/* circular status badge */
+.badge{
+  margin-left:auto; flex-shrink:0;
+  width:18px; height:18px; padding:0;
+  border-radius:50%;
+  display:grid; place-items:center;
+  background:var(--white); color:var(--gray);
+  border:1px solid var(--border);
+  box-shadow:0 1px 2px rgba(15,23,42,.08);
+  transition:.2s;
+}
+.badge .dot{
+  width:7px; height:7px; border-radius:99px; background:var(--gray);
+  transition:.2s;
+}
+.badge.ok{ background:var(--white); border-color:var(--dark-teal-soft) }
+.badge.ok .dot{ background:var(--teal) }
+.badge.loading{ background:var(--white); border-color:var(--dark-teal-soft) }
+.badge.loading .dot{ background:var(--teal); animation:pulse 1s infinite }
+.badge.error{ background:#fee2e2; border-color:#fecaca }
+.badge.error .dot{ background:#ef4444 }
+@keyframes pulse{ 0%,100%{opacity:1} 50%{opacity:.3} }
+
+/* ── Progress bar (indeterminate) ── */
+.progress{
+  height:2px; background:var(--border); overflow:hidden; flex-shrink:0;
+}
+.progress[hidden]{display:none}
+.progress-bar{
+  height:100%; width:30%; background:var(--teal);
+  animation:slide 1.4s infinite ease-in-out;
+}
+@keyframes slide{
+  0%{ transform:translateX(-100%) }
+  100%{ transform:translateX(400%) }
+}
+
+/* ── Main ── */
+main{
+  flex:1; min-height:0; overflow:hidden;
+  display:flex; flex-direction:column; gap:var(--gap);
+}
+
+/* ── Tab bar: fixed, no scroll, equal-width tabs ── */
+.tabbar{
+  display:flex; gap:2px; padding:3px 4px;
+  background:var(--surface); border-bottom:1px solid var(--border);
+  overflow:hidden; flex-shrink:0;
+  box-shadow:0 1px 4px rgba(15,23,42,.08);
+  z-index:5;
+}
+.tab{
+  flex:1 1 0; min-width:0;
+  display:inline-flex; align-items:center; justify-content:center; gap:3px;
+  padding:5px 4px; font-size:10px; font-weight:700;
+  color:var(--gray); background:transparent; border:none;
+  border-radius:5px; cursor:pointer;
+  transition:.15s;
+  font-family:inherit;
+}
+.tab span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.tab svg{width:11px; height:11px; flex-shrink:0}
+.tab:active{transform:scale(.95)}
+.tab.active{
+  color:var(--white); background:var(--dark-teal);
+  box-shadow:0 1px 3px rgba(15,118,110,.4);
+}
+
+/* disabled tabs (no DB connection) */
+.tab:disabled,
+body[data-db-status="disconnected"] .tab[data-tab="filter"],
+body[data-db-status="disconnected"] .tab[data-tab="notype"],
+body[data-db-status="disconnected"] .tab[data-tab="group"]{
+  pointer-events:none;
+  opacity:.38;
+  filter:grayscale(.6);
+  cursor:not-allowed;
+}
+
+/* ── Panels container ── */
+.panels{
+  flex:1; min-height:0; position:relative; overflow:hidden;
+}
+.panel{
+  position:absolute; inset:0;
+  overflow-y:auto; overflow-x:auto;
+  padding:6px;
+  display:none;
+  -webkit-overflow-scrolling:touch;
+}
+.panel.active{display:block}
+
+/* ── Cards / sections ── */
+.card{
+  background:var(--surface); border:1px solid var(--border);
+  border-radius:8px; padding:8px; margin-bottom:6px;
+  box-shadow:0 1px 4px rgba(15,23,42,.07);
+}
+.card:last-child{margin-bottom:0}
+.card h2{
+  margin:0 0 6px; font-size:9px; font-weight:700;
+  text-transform:uppercase; letter-spacing:.5px; color:var(--dark-teal);
+}
+
+/* ── Form fields ── */
+.field{display:block; margin-bottom:6px}
+.field:last-child{margin-bottom:0}
+.field > span{
+  display:block; font-size:9px; font-weight:700;
+  text-transform:uppercase; letter-spacing:.4px;
+  color:var(--muted); margin-bottom:3px;
+}
+.field input, .field select{
+  width:100%; background:var(--white);
+  border:1px solid var(--border); border-radius:6px;
+  padding:6px 8px; font-size:11px; color:var(--text);
+  outline:none; font-family:var(--mono);
+  transition:.15s;
+}
+.field input:focus, .field select:focus{
+  border-color:var(--teal); box-shadow:0 0 0 2px var(--teal-soft);
+}
+.field select{font-family:inherit}
+
+/* ── Filter grid: 3 fields per row ── */
+.filter-grid{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:6px;
+}
+.filter-grid .field{margin-bottom:0}
+.filter-grid .field > span{
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+
+/* ── Dropdown multi-select ── */
+.dropdown{position:relative}
+.dd-btn{
+  width:100%; display:flex; align-items:center; gap:5px;
+  background:var(--white); border:1px solid var(--border);
+  border-radius:6px; padding:6px 7px; font-size:11px;
+  color:var(--text); font-family:inherit; cursor:pointer;
+  text-align:left; transition:.15s;
+}
+.dd-btn:hover{border-color:var(--teal)}
+.dd-btn:focus{outline:none; border-color:var(--teal); box-shadow:0 0 0 2px var(--teal-soft)}
+.dd-btn.has-value{border-color:var(--teal); background:var(--teal-soft)}
+.dd-label{flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600}
+.dd-caret{display:grid; place-items:center; color:var(--muted); flex-shrink:0}
+.dd-caret svg{width:12px; height:12px}
+.dd-panel{
+  position:absolute; left:0; right:0; top:calc(100% + 3px);
+  z-index:30; background:var(--white);
+  border:1px solid var(--border); border-radius:8px;
+  box-shadow:0 10px 28px rgba(15,23,42,.18);
+  overflow:hidden;
+}
+.dd-actions{
+  display:flex; gap:4px; padding:5px 6px;
+  border-bottom:1px solid var(--border); background:var(--gray-bg);
+}
+.dd-act{
+  flex:1; height:24px; padding:0 6px;
+  font-size:9px; font-weight:700; font-family:inherit;
+  color:var(--dark-teal); background:var(--white);
+  border:1px solid var(--border); border-radius:5px; cursor:pointer;
+}
+.dd-act:hover{border-color:var(--teal)}
+.dd-list{
+  max-height:210px; overflow-y:auto; padding:4px;
+  display:flex; flex-direction:column; gap:1px;
+}
+.dd-opt{
+  display:flex; align-items:center; gap:6px;
+  padding:4px 6px; border-radius:5px; cursor:pointer;
+  font-size:10.5px; color:var(--text);
+}
+.dd-opt:hover{background:var(--gray-bg)}
+.dd-opt input{width:14px; height:14px; accent-color:var(--dark-teal); margin:0; flex-shrink:0}
+.dd-opt span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.dd-empty{padding:8px; font-size:10px; color:var(--muted); text-align:center}
+
+/* ── Buttons ── */
+.btn{
+  display:inline-flex; align-items:center; justify-content:center; gap:4px;
+  height:30px; padding:0 10px;
+  font-size:10px; font-weight:700; font-family:inherit;
+  color:var(--white); background:var(--dark-teal);
+  border:1px solid var(--dark-teal); border-radius:6px;
+  cursor:pointer; transition:.15s; white-space:nowrap;
+  box-shadow:0 1px 3px rgba(15,23,42,.12);
+}
+.btn svg{width:12px; height:12px}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.4; cursor:not-allowed; transform:none; pointer-events:none}
+.btn.ghost{
+  background:var(--white); color:var(--text);
+  border-color:var(--border);
+}
+.btn.ghost:hover{border-color:var(--teal)}
+.btn.excel{
+  background:var(--excel); border-color:var(--excel); color:var(--white);
+}
+.btn.excel:hover{filter:brightness(1.08)}
+.btn.full{width:100%}
+
+/* disabled export buttons when disconnected */
+body[data-db-status="disconnected"] .export-btn{
+  pointer-events:none;
+  opacity:.4;
+  cursor:not-allowed;
+  filter:grayscale(.5);
+  box-shadow:none;
+}
+
+/* ── KPI tiles: 3 columns, centered text ── */
+.tiles{display:grid; grid-template-columns:repeat(3,1fr); gap:4px; margin-bottom:6px}
+.tile{
+  background:var(--white); border:1px solid var(--border);
+  border-radius:6px; padding:6px 7px;
+  box-shadow:0 1px 3px rgba(15,23,42,.06);
+  text-align:center;
+}
+.tile .v{font-size:15px; font-weight:700; line-height:1.1; font-variant-numeric:tabular-nums; text-align:center}
+.tile .l{font-size:8px; font-weight:600; text-transform:uppercase;
+  letter-spacing:.3px; color:var(--muted); margin-top:2px; line-height:1.2; text-align:center}
+.tile.accent{background:var(--teal-soft); border-color:var(--dark-teal-soft)}
+.tile.accent .v{color:var(--dark-teal)}
+.tile.good{background:var(--excel-soft); border-color:#86efac}
+.tile.good .v{color:var(--excel)}
+
+/* ── Tables ── */
+.tbl-title{
+  display:flex; align-items:center; gap:5px;
+  font-size:11px; font-weight:700; letter-spacing:0;
+  text-transform:none; color:var(--white);
+  background:linear-gradient(90deg,var(--dark-teal),var(--teal));
+  padding:5px 8px; border-radius:6px;
+  margin:10px 0 5px;
+  box-shadow:0 1px 4px rgba(15,118,110,.30);
+}
+.tbl-title:first-child{margin-top:0}
+.tbl-title svg{width:11px; height:11px}
+
+table.grid-tab{
+  width:100%; border-collapse:collapse; font-size:10px;
+  background:var(--white); border-radius:6px; overflow:hidden;
+  box-shadow:0 0 0 1px var(--border) inset, 0 1px 3px rgba(15,23,42,.05);
+}
+table.grid-tab th{
+  text-align:left; font-size:8.5px; font-weight:700;
+  text-transform:uppercase; letter-spacing:.3px;
+  color:var(--muted); padding:4px 6px;
+  background:var(--gray-bg); border-bottom:1px solid var(--border);
+  position:sticky; top:0; white-space:nowrap; z-index:1;
+}
+table.grid-tab td{
+  padding:3px 6px; border-bottom:1px solid var(--gray-bg);
+  vertical-align:middle;
+}
+table.grid-tab tr:last-child td{border-bottom:0}
+table.grid-tab td.num{
+  color:var(--dark-teal); font-variant-numeric:tabular-nums;
+  text-align:right; font-weight:600;
+}
+table.grid-tab td.name{
+  max-width:180px; overflow:hidden; text-overflow:ellipsis;
+  white-space:nowrap; font-weight:500;
+}
+table.grid-tab tr.total td{
+  font-weight:700; border-top:2px solid var(--dark-teal-soft);
+  background:var(--teal-soft);
+}
+table.grid-tab tr.total td.num{color:var(--dark-teal)}
+
+/* orphan rows (no matching organization) */
+table.grid-tab tr.no-org td,
+table.grid-tab tr.no-org td.num{
+  color:red;
+}
+table.grid-tab tr.no-org td.name{ font-weight:600 }
+
+/* ── Empty / hint / errors ── */
+.empty{
+  color:var(--muted); font-size:10px; text-align:center;
+  padding:16px 6px; display:flex; flex-direction:column;
+  align-items:center; gap:6px;
+}
+.empty svg{width:20px; height:20px; opacity:.5}
+.hint{
+  font-size:10px; color:var(--muted); line-height:1.4; margin-top:4px;
+}
+.hint code{
+  font-family:var(--mono); font-size:9.5px;
+  background:var(--gray-bg); padding:1px 4px;
+  border-radius:3px; color:var(--dark-teal);
+}
+.err{
+  color:#b91c1c; font-size:10px; margin-top:4px;
+  padding:4px 6px; background:#fee2e2; border-radius:4px;
+}
+.err:empty{display:none}
+
+/* ── Export rows ── */
+.export-row{
+  display:flex; gap:4px; flex-wrap:wrap;
+}
+.export-row .btn{flex:1; min-width:70px; height:28px; padding:0 6px; font-size:9.5px}
+
+/* ── Filter actions ── */
+.filter-actions{
+  display:flex; align-items:center; gap:4px; margin-top:6px; flex-wrap:wrap;
+}
+.filter-actions .summary{
+  margin-left:auto; font-size:9px; font-weight:600; color:var(--muted);
+  font-family:var(--mono);
+}
+
+/* ── Spinner ── */
+.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── Toast ── */
+#toast{
+  position:fixed; left:50%; bottom:calc(30px + env(safe-area-inset-bottom));
+  transform:translate(-50%,14px); z-index:100;
+  background:var(--black); color:var(--white);
+  padding:8px 14px; border-radius:99px;
+  font-size:10px; font-weight:600;
+  opacity:0; pointer-events:none; transition:.22s;
+  white-space:nowrap; max-width:calc(100vw - 30px);
+  text-align:center; overflow:hidden; text-overflow:ellipsis;
+  box-shadow:0 4px 14px rgba(15,23,42,.30);
+}
+#toast.show{opacity:1; transform:translate(-50%,0)}
+
+/* ── Footer ── */
+footer{
+  padding:4px 8px;
+  padding-bottom:calc(4px + env(safe-area-inset-bottom));
+  background:var(--teal-soft);
+  border-top:1px solid var(--dark-teal-soft);
+  color:var(--dark-teal);
+  font-size:9px; text-align:center;
+  flex-shrink:0; font-family:var(--mono);
+  display:flex; align-items:center; justify-content:center; gap:4px;
+  box-shadow:0 -1px 5px rgba(15,23,42,.08);
+}
+footer svg{width:9px; height:9px}
+</style>
+</head>
+<body data-db-status="disconnected">
+
+<header>
+  <div class="logo"><i data-lucide="microscope"></i></div>
+  <div class="header-titles">
+    <h1>Malaria Testing</h1>
+    <div class="subtitle">Southwest Ethiopia Region</div>
+  </div>
+  <span class="badge" id="badge" title="ready"><span class="dot"></span></span>
+</header>
+
+<div class="progress" id="progress" hidden>
+  <div class="progress-bar"></div>
+</div>
+
+<main>
+  <nav class="tabbar" id="tabbar">
+    <button class="tab active" data-tab="data"><i data-lucide="database"></i><span>Data</span></button>
+    <button class="tab" data-tab="filter"><i data-lucide="filter"></i><span>Explore</span></button>
+    <button class="tab" data-tab="notype"><i data-lucide="alert-triangle"></i><span>NoType</span></button>
+    <button class="tab" data-tab="group"><i data-lucide="layers"></i><span>Group</span></button>
+  </nav>
+
+  <div class="panels">
+
+    <!-- ── DATA + EXPORT ── -->
+    <section class="panel active" data-panel="data">
+      <div class="card">
+        <h2>Data source</h2>
+        <label class="field">
+          <span>X-API-Key</span>
+          <input id="apiKey" type="password" placeholder="paste your key" autocomplete="off" spellcheck="false">
+        </label>
+        <button class="btn full" id="loadBtn" type="button">
+          <i data-lucide="database"></i><span>Load from database</span>
+        </button>
+        <div class="hint" id="loadStatus">
+          Queries <code>organization</code> and <code>record</code> via <code>/api/query</code>.
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Export ALL</h2>
+        <button class="btn excel full export-btn" id="exportAllExcel" type="button">
+          <i data-lucide="file-spreadsheet"></i>
+          <span>Export All (Excel)</span>
+        </button>
+        <div class="hint" style="margin-top:6px">
+          One workbook, one sheet per table: <code>Type</code>, <code>Own</code>, <code>Per</code>,
+          <code>NoType</code>, <code>Group</code>, <code>Pivot</code>, <code>Raw</code>.
+          Styled headers, bold totals, frozen rows, auto-sized columns, main title on each sheet.
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Rendered tables (aggregates only)</h2>
+        <div class="export-row">
+          <button class="btn ghost export-btn" id="exportTablesJson" type="button">
+            <i data-lucide="braces"></i><span>JSON</span>
+          </button>
+          <button class="btn ghost export-btn" id="exportTablesCsv" type="button">
+            <i data-lucide="file-text"></i><span>CSV</span>
+          </button>
+          <button class="btn excel export-btn" id="exportTablesExcel" type="button">
+            <i data-lucide="file-spreadsheet"></i><span>Excel</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Raw filtered rows</h2>
+        <div class="export-row">
+          <button class="btn ghost export-btn" id="exportCsv" type="button">
+            <i data-lucide="file-text"></i><span>CSV</span>
+          </button>
+          <button class="btn ghost export-btn" id="exportJson" type="button">
+            <i data-lucide="braces"></i><span>JSON</span>
+          </button>
+          <button class="btn ghost export-btn" id="exportSql" type="button">
+            <i data-lucide="file-code"></i><span>SQL</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── EXPLORE: FILTER + STATS ── -->
+    <section class="panel" data-panel="filter">
+      <div class="card">
+        <h2>Filters</h2>
+        <div class="filter-grid">
+          <div class="field">
+            <span>Type <span id="typeCount" style="font-weight:400;text-transform:none;letter-spacing:0"></span></span>
+            <div id="typeDropdown"></div>
+          </div>
+          <div class="field">
+            <span>Ownership</span>
+            <div id="ownershipDropdown"></div>
+          </div>
+          <div class="field">
+            <span>Period</span>
+            <div id="periodDropdown"></div>
+          </div>
+        </div>
+        <div class="filter-actions">
+          <button class="btn ghost" id="selectAllBtn" type="button" style="height:26px;padding:0 8px;font-size:9.5px">All</button>
+          <button class="btn ghost" id="clearBtn" type="button" style="height:26px;padding:0 8px;font-size:9.5px">Clear</button>
+          <span class="summary" id="activeSummary"></span>
+        </div>
+      </div>
+
+      <div class="tiles" id="summaryTiles">
+        <div class="tile accent" style="grid-column:1/-1">
+          <div class="v">—</div>
+          <div class="l">Load data to see stats</div>
+        </div>
+      </div>
+      <div id="breakdowns"></div>
+    </section>
+
+    <!-- ── NO TYPE ── -->
+    <section class="panel" data-panel="notype">
+      <div class="card">
+        <h2>Type not available</h2>
+        <div class="hint" style="margin-bottom:6px">
+          Rows with no <code>organization</code> match or empty <code>type</code>. Ignores the type filter.
+          Grouped by period; within each period ordered by name. Orphan records (no matching organization)
+          are shown by their <code>uid</code> and highlighted in red.
+        </div>
+        <div id="noTypeTable"></div>
+      </div>
+    </section>
+
+    <!-- ── GROUP + PIVOT ── -->
+    <section class="panel" data-panel="group">
+      <div class="card">
+        <h2>Group &amp; aggregate</h2>
+        <div style="display:flex;gap:4px;margin-bottom:6px">
+          <label class="field" style="flex:1;margin-bottom:0">
+            <span>Group by</span>
+            <select id="groupBy">
+              <option value="type">Type</option>
+              <option value="ownership">Ownership</option>
+              <option value="period">Period</option>
+              <option value="uid">Org uid</option>
+              <option value="name">Org name</option>
+            </select>
+          </label>
+          <label class="field" style="flex:1;margin-bottom:0">
+            <span>Sort by</span>
+            <select id="groupSort">
+              <option value="sum_tested">Sum tested</option>
+              <option value="sum_positive">Sum positive</option>
+              <option value="positivity">Positivity %</option>
+              <option value="key">Group value</option>
+            </select>
+          </label>
+        </div>
+        <div id="groupTable"></div>
+      </div>
+
+      <div class="card">
+        <h2>Pivot table</h2>
+        <div style="display:flex;gap:4px;margin-bottom:6px">
+          <label class="field" style="flex:1;margin-bottom:0">
+            <span>Rows</span>
+            <select id="pivotRows">
+              <option value="type">Type</option>
+              <option value="ownership">Ownership</option>
+              <option value="uid">Org uid</option>
+              <option value="name">Org name</option>
+            </select>
+          </label>
+          <label class="field" style="flex:1;margin-bottom:0">
+            <span>Columns</span>
+            <select id="pivotCols">
+              <option value="period">Period</option>
+            </select>
+          </label>
+          <label class="field" style="flex:1;margin-bottom:0">
+            <span>Value</span>
+            <select id="pivotValue">
+              <option value="tested">Tested</option>
+              <option value="positive">Positive</option>
+              <option value="positivity">Positivity %</option>
+            </select>
+          </label>
+        </div>
+        <div id="pivotTable"></div>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<footer>
+  <i data-lucide="activity"></i>
+  <span id="footerStats">Malaria Testing · v1.0 · no data loaded</span>
+</footer>
+
+<div id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ============================================================
+   * 1. Utils
+   * ============================================================ */
+  const Utils = (() => {
+    const $ = s => document.querySelector(s);
+    const fmt = n => Number(n).toLocaleString("en-US");
+    const esc = s => String(s == null ? "" : s)
+      .replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+    function refreshIcons() {
+      if (typeof lucide !== 'undefined' && lucide.createIcons) {
+        try { lucide.createIcons(); } catch(e) {}
+      }
+    }
+
+    let toastTimer = null;
+    function toast(msg) {
+      const el = $('#toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function download(text, filename, mime) {
+      const blob = new Blob([text], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    }
+
+    const csvEscape = (v) => {
+      if (v === null || v === undefined) return '';
+      const s = String(v);
+      return (s.includes(',') || s.includes('"') || s.includes('\n'))
+        ? '"' + s.replace(/"/g, '""') + '"' : s;
+    };
+
+    function xmlEscape(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
+        {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c]
+      ));
+    }
+
+    function sanitizeSheetName(name) {
+      return String(name || 'Sheet').replace(/[:\\/?*\[\]]/g, ' ').trim().slice(0, 28) || 'Sheet';
+    }
+
+    return { $, fmt, esc, refreshIcons, toast, download, csvEscape, xmlEscape, sanitizeSheetName };
+  })();
+
+  /* ============================================================
+   * 2. Config & State
+   * ============================================================ */
+  const CONFIG = {
+    QUERY_ENDPOINT: 'https://jebar-data.vercel.app/api/query',
+    API_KEY_STORAGE_KEY: 'dhis-analytics-api-key',
+    MAIN_TITLE: 'Malaria Testing - Southwest Ethiopia Region'
+  };
+
+  const state = {
+    apiKey: '',
+    orgs: [], records: [], joined: [],
+    orgByUid: new Map(),
+    uniqueTypes: [], uniqueOwnerships: [], uniquePeriods: [],
+    filters: {
+      types: new Set(),
+      ownerships: new Set(),
+      periods: new Set(),
+      search: '',
+      minPos: null,
+      maxPos: null
+    },
+    groupBy: 'type',
+    groupSort: 'sum_tested',
+    pivotRows: 'type',
+    pivotCols: 'period',
+    pivotValue: 'tested',
+    activeTab: 'data',
+    db: { 'is-connect': false }
+  };
+
+  /* ============================================================
+   * 3. API
+   * ============================================================ */
+  const API = (() => {
+    async function dbQuery(sql, apiKey) {
+      const res = await fetch(CONFIG.QUERY_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-API-Key': apiKey || '' },
+        body: JSON.stringify({ sql })
+      });
+      const text = await res.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch(_) {}
+      if (!res.ok) throw new Error((data && data.error) || text || ('HTTP ' + res.status));
+      return data;
+    }
+    return { dbQuery };
+  })();
+
+  /* ============================================================
+   * 4. Domain (filtering & aggregation)
+   * ============================================================ */
+  const Domain = (() => {
+    function rowPositivity(r) {
+      if (r.tested === null || r.tested === 0 || r.positive === null) return null;
+      return (r.positive / r.tested) * 100;
+    }
+
+    function matchesFilters(r, opts) {
+      const f = state.filters;
+      const ignoreType = opts && opts.ignoreType;
+      if (!ignoreType && f.types.size > 0 && !f.types.has(r.type)) return false;
+      if (f.ownerships.size > 0 && !f.ownerships.has(r.ownership)) return false;
+      if (f.periods.size > 0 && !f.periods.has(r.period)) return false;
+      if (f.search) {
+        const s = f.search.toLowerCase();
+        if (!(r.name.toLowerCase().includes(s) || r.uid.toLowerCase().includes(s))) return false;
+      }
+      if (f.minPos !== null || f.maxPos !== null) {
+        const pos = rowPositivity(r);
+        if (pos === null) return false;
+        if (f.minPos !== null && pos < f.minPos) return false;
+        if (f.maxPos !== null && pos > f.maxPos) return false;
+      }
+      return true;
+    }
+
+    function getFiltered() {
+      return state.joined.filter(r => matchesFilters(r));
+    }
+
+    function getNoTypeRows() {
+      return state.joined.filter(r => !r.type && matchesFilters(r, { ignoreType: true }));
+    }
+
+    function groupData(rows, key) {
+      const groups = new Map();
+      for (const r of rows) {
+        const k = r[key] || '(none)';
+        if (!groups.has(k)) {
+          groups.set(k, {
+            key: k, rows: 0, sum_tested: 0, sum_positive: 0,
+            orgs: new Set(), periods: new Set(),
+            rowPosSum: 0, rowPosCount: 0
+          });
+        }
+        const g = groups.get(k);
+        g.rows++;
+        g.sum_tested += r.tested || 0;
+        g.sum_positive += r.positive || 0;
+        g.orgs.add(r.uid);
+        g.periods.add(r.period);
+        const p = rowPositivity(r);
+        if (p !== null) { g.rowPosSum += p; g.rowPosCount++; }
+      }
+      const arr = Array.from(groups.values());
+      for (const g of arr) {
+        g.positivity = g.sum_tested > 0 ? (g.sum_positive / g.sum_tested * 100) : null;
+        g.avg_positivity = g.rowPosCount > 0 ? (g.rowPosSum / g.rowPosCount) : null;
+        g.unique_orgs = g.orgs.size;
+        g.unique_periods = g.periods.size;
+      }
+      return arr;
+    }
+
+    /**
+     * NoType rows grouped by period, each section sorted by name.
+     * Sections sorted by period key.
+     */
+    function computeNoType() {
+      const noTypeRows = getNoTypeRows();
+      const byPeriod = new Map();
+      for (const r of noTypeRows) {
+        const period = r.period || '(none)';
+        if (!byPeriod.has(period)) byPeriod.set(period, new Map());
+        const periodMap = byPeriod.get(period);
+        const hasName = r.name && r.name.trim() !== '';
+        const displayName = hasName ? r.name : (r.uid || '(no uid)');
+        const isOrphan = !hasName;
+        if (!periodMap.has(displayName)) {
+          periodMap.set(displayName, {
+            name: displayName, isOrphan,
+            rows: 0, tested: 0, positive: 0
+          });
+        }
+        const g = periodMap.get(displayName);
+        g.rows++;
+        g.tested += r.tested || 0;
+        g.positive += r.positive || 0;
+      }
+
+      const sections = [];
+      const periodKeys = [...byPeriod.keys()].sort();
+      for (const period of periodKeys) {
+        const rows = [...byPeriod.get(period).values()].sort((a, b) =>
+          String(a.name).localeCompare(String(b.name))
+        );
+        sections.push({ period, rows });
+      }
+
+      const totalTested = noTypeRows.reduce((s, r) => s + (r.tested || 0), 0);
+      const totalPositive = noTypeRows.reduce((s, r) => s + (r.positive || 0), 0);
+      const uniqueUids = new Set(noTypeRows.map(r => r.uid)).size;
+      return { sections, totalTested, totalPositive, uniqueUids, rowCount: noTypeRows.length };
+    }
+
+    function computePivot(rows) {
+      if (!rows.length) return null;
+      const rowBy = state.pivotRows, colBy = state.pivotCols, valueBy = state.pivotValue;
+      const rowSet = new Set(), colSet = new Set();
+      for (const r of rows) {
+        rowSet.add(r[rowBy] || '(none)');
+        colSet.add(r[colBy] || '(none)');
+      }
+      const rowKeys = [...rowSet].sort();
+      const colKeys = [...colSet].sort();
+      if (rowKeys.length > 200 || colKeys.length > 100) {
+        return { tooBig: true, rowCount: rowKeys.length, colCount: colKeys.length };
+      }
+      const cells = new Map();
+      for (const r of rows) {
+        const rk = r[rowBy] || '(none)', ck = r[colBy] || '(none)';
+        const key = rk + '\u0000' + ck;
+        if (!cells.has(key)) cells.set(key, { tested: 0, positive: 0 });
+        const c = cells.get(key);
+        c.tested += r.tested || 0;
+        c.positive += r.positive || 0;
+      }
+      const rowTotals = new Map(), colTotals = new Map();
+      for (const rk of rowKeys) rowTotals.set(rk, { tested: 0, positive: 0 });
+      for (const ck of colKeys) colTotals.set(ck, { tested: 0, positive: 0 });
+      for (const [key, cell] of cells) {
+        const [rk, ck] = key.split('\u0000');
+        const rt = rowTotals.get(rk);
+        rt.tested += cell.tested; rt.positive += cell.positive;
+        const ct = colTotals.get(ck);
+        ct.tested += cell.tested; ct.positive += cell.positive;
+      }
+      const grand = { tested: 0, positive: 0 };
+      for (const ct of colTotals.values()) {
+        grand.tested += ct.tested; grand.positive += ct.positive;
+      }
+      return { rowBy, colBy, valueBy, rowKeys, colKeys, cells, rowTotals, colTotals, grand };
+    }
+
+    return { rowPositivity, getFiltered, groupData, computeNoType, computePivot };
+  })();
+
+  /* ============================================================
+   * 5. Dropdown component (multi-select)
+   * ============================================================ */
+  const Dropdown = (() => {
+    let openState = null;
+
+    function close() {
+      if (!openState) return;
+      openState.panel.hidden = true;
+      openState.btn.setAttribute('aria-expanded', 'false');
+      openState = null;
+    }
+
+    document.addEventListener('click', (e) => {
+      if (!openState) return;
+      const t = e.target;
+      if (t && t.closest && (t.closest('.dd-btn') || t.closest('.dd-panel'))) return;
+      close();
+    });
+
+    function create(container, cfg) {
+      container.innerHTML = '';
+      container.classList.add('dropdown');
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'dd-btn';
+      btn.setAttribute('aria-haspopup', 'listbox');
+      btn.setAttribute('aria-expanded', 'false');
+
+      const label = document.createElement('span');
+      label.className = 'dd-label';
+
+      const caret = document.createElement('span');
+      caret.className = 'dd-caret';
+      caret.innerHTML = '<i data-lucide="chevron-down"></i>';
+
+      btn.append(label, caret);
+
+      const panel = document.createElement('div');
+      panel.className = 'dd-panel';
+      panel.hidden = true;
+
+      const actions = document.createElement('div');
+      actions.className = 'dd-actions';
+
+      const allBtn = document.createElement('button');
+      allBtn.type = 'button';
+      allBtn.className = 'dd-act';
+      allBtn.textContent = 'All';
+
+      const clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'dd-act';
+      clearBtn.textContent = 'Clear';
+
+      actions.append(allBtn, clearBtn);
+
+      const list = document.createElement('div');
+      list.className = 'dd-list';
+
+      panel.append(actions, list);
+      container.append(btn, panel);
+
+      function syncLabel() {
+        const selected = cfg.getSelected();
+        if (!selected.size) {
+          label.textContent = cfg.allLabel;
+        } else if (selected.size === 1) {
+          label.textContent = [...selected][0];
+        } else {
+          label.textContent = selected.size + ' selected';
+        }
+        btn.classList.toggle('has-value', selected.size > 0);
+      }
+
+      function buildList() {
+        list.innerHTML = '';
+        const values = cfg.getValues();
+        const selected = cfg.getSelected();
+        if (!values.length) {
+          const empty = document.createElement('div');
+          empty.className = 'dd-empty';
+          empty.textContent = 'No options';
+          list.appendChild(empty);
+          return;
+        }
+        for (const v of values) {
+          const opt = document.createElement('label');
+          opt.className = 'dd-opt';
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.value = v;
+          cb.checked = selected.has(v);
+          cb.addEventListener('change', () => {
+            const sel = cfg.getSelected();
+            if (cb.checked) sel.add(v); else sel.delete(v);
+            syncLabel();
+            cfg.onChange();
+          });
+          const span = document.createElement('span');
+          span.textContent = v;
+          opt.append(cb, span);
+          list.appendChild(opt);
+        }
+      }
+
+      function refresh() {
+        buildList();
+        syncLabel();
+      }
+
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (openState && openState.panel === panel) { close(); return; }
+        close();
+        panel.hidden = false;
+        openState = { panel, btn };
+        btn.setAttribute('aria-expanded', 'true');
+      });
+
+      allBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const sel = cfg.getSelected();
+        for (const v of cfg.getValues()) sel.add(v);
+        refresh();
+        cfg.onChange();
+      });
+
+      clearBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        cfg.getSelected().clear();
+        refresh();
+        cfg.onChange();
+      });
+
+      panel.addEventListener('click', (e) => e.stopPropagation());
+
+      refresh();
+      return {
+        refresh,
+        close: () => { if (openState && openState.panel === panel) close(); }
+      };
+    }
+
+    return { create, close };
+  })();
+
+  /* ============================================================
+   * 6. Views (render all panels)
+   * ============================================================ */
+  const Views = (() => {
+    const { $, fmt, esc, refreshIcons } = Utils;
+
+    function renderAll() {
+      const rows = Domain.getFiltered();
+      renderSummary(rows);
+      renderNoType();
+      renderGrouping(rows);
+      renderPivot(rows);
+      renderActiveSummary(rows);
+    }
+
+    function renderActiveSummary(rows) {
+      const f = state.filters;
+      const parts = [];
+      if (f.types.size) parts.push(f.types.size + 't');
+      if (f.ownerships.size) parts.push(f.ownerships.size + 'o');
+      if (f.periods.size) parts.push(f.periods.size + 'p');
+      $('#activeSummary').textContent =
+        fmt(rows.length) + '/' + fmt(state.joined.length) +
+        (parts.length ? ' · ' + parts.join(' · ') : '');
+    }
+
+    function renderSummary(rows) {
+      if (!state.records.length) {
+        $('#summaryTiles').innerHTML =
+          '<div class="tile accent" style="grid-column:1/-1">' +
+          '<div class="v">—</div><div class="l">Load data to see stats</div></div>';
+        $('#breakdowns').innerHTML = '';
+        return;
+      }
+
+      const totalRows = rows.length;
+      const totalTested = rows.reduce((s, r) => s + (r.tested || 0), 0);
+      const totalPositive = rows.reduce((s, r) => s + (r.positive || 0), 0);
+      const overallPos = totalTested > 0 ? (totalPositive / totalTested * 100).toFixed(1) : '—';
+      const uniqueOrgs = new Set(rows.map(r => r.uid)).size;
+      const uniquePeriods = new Set(rows.map(r => r.period)).size;
+      const rowPos = rows.map(Domain.rowPositivity).filter(p => p !== null);
+      const avgPos = rowPos.length ? (rowPos.reduce((s, p) => s + p, 0) / rowPos.length).toFixed(1) : '—';
+
+      const tile = (l, v, c) => `<div class="tile ${c || ''}"><div class="v">${v}</div><div class="l">${l}</div></div>`;
+      let h = '';
+      h += tile('Rows', fmt(totalRows), 'accent');
+      h += tile('Tested', fmt(totalTested), '');
+      h += tile('Positive', fmt(totalPositive), '');
+      h += tile('Positivity', overallPos === '—' ? '—' : overallPos + '%', 'good');
+      h += tile('Orgs', fmt(uniqueOrgs), '');
+      h += tile('Periods', fmt(uniquePeriods), '');
+      h += tile('Avg pos', avgPos === '—' ? '—' : avgPos + '%', '');
+      h += tile('With pos%', fmt(rowPos.length), '');
+      $('#summaryTiles').innerHTML = h;
+
+      const breakdowns = [
+        { title: 'By type', key: 'type', label: 'Type', data: Domain.groupData(rows, 'type') },
+        { title: 'By ownership', key: 'ownership', label: 'Ownership', data: Domain.groupData(rows, 'ownership') }
+      ];
+      if (state.uniquePeriods.length > 0 && state.uniquePeriods.length <= 24) {
+        breakdowns.push({ title: 'By period', key: 'period', label: 'Period', data: Domain.groupData(rows, 'period') });
+      }
+
+      let bh = '';
+      for (const b of breakdowns) {
+        const sortOverride = b.key === 'period' ? 'key' : 'sum_tested';
+        bh += '<div class="tbl-title"><i data-lucide="bar-chart-2"></i>' + b.title + '</div>' +
+              groupTableHTML(b.data, true, sortOverride, b.label);
+      }
+      $('#breakdowns').innerHTML = bh;
+      refreshIcons();
+    }
+
+    function groupTableHTML(groups, compact, sortKeyOverride, keyLabel) {
+      if (!groups.length) return '<div class="empty"><i data-lucide="inbox"></i>No data</div>';
+
+      const sortKey = sortKeyOverride || (compact ? 'sum_tested' : state.groupSort);
+      const label = keyLabel || 'Group';
+      groups = groups.slice().sort((a, b) => {
+        if (sortKey === 'key') return String(a.key).localeCompare(String(b.key));
+        const av = a[sortKey], bv = b[sortKey];
+        if (av === null || av === undefined) return 1;
+        if (bv === null || bv === undefined) return -1;
+        return bv - av;
+      });
+
+      let h = '<table class="grid-tab"><thead><tr>';
+      h += '<th>' + esc(label) + '</th><th>Tested</th><th>Positive</th><th>Pos</th>';
+      if (!compact) h += '<th>Avg</th><th>Orgs</th><th>Per</th>';
+      h += '</tr></thead><tbody>';
+
+      for (const g of groups) {
+        h += '<tr>';
+        h += '<td class="name" title="' + esc(g.key) + '">' + esc(g.key) + '</td>';
+        h += '<td class="num">' + fmt(g.sum_tested) + '</td>';
+        h += '<td class="num">' + fmt(g.sum_positive) + '</td>';
+        h += '<td class="num">' + (g.positivity === null ? '—' : g.positivity.toFixed(1) + '%') + '</td>';
+        if (!compact) {
+          h += '<td class="num">' + (g.avg_positivity === null ? '—' : g.avg_positivity.toFixed(1) + '%') + '</td>';
+          h += '<td class="num">' + fmt(g.unique_orgs) + '</td>';
+          h += '<td class="num">' + fmt(g.unique_periods) + '</td>';
+        }
+        h += '</tr>';
+      }
+
+      const totalTested = groups.reduce((s, g) => s + g.sum_tested, 0);
+      const totalPositive = groups.reduce((s, g) => s + g.sum_positive, 0);
+      const totalPos = totalTested > 0 ? (totalPositive / totalTested * 100).toFixed(1) + '%' : '—';
+      h += '<tr class="total"><td class="name">Total</td>';
+      h += '<td class="num">' + fmt(totalTested) + '</td>';
+      h += '<td class="num">' + fmt(totalPositive) + '</td>';
+      h += '<td class="num">' + totalPos + '</td>';
+      if (!compact) h += '<td class="num">—</td><td class="num">—</td><td class="num">—</td>';
+      h += '</tr>';
+
+      h += '</tbody></table>';
+      return h;
+    }
+
+    function renderGrouping(rows) {
+      if (!state.records.length) {
+        $('#groupTable').innerHTML = '<div class="empty"><i data-lucide="inbox"></i>Load data first</div>';
+        refreshIcons();
+        return;
+      }
+      const labelMap = { type: 'Type', ownership: 'Ownership', period: 'Period', uid: 'UID', name: 'Name' };
+      const label = labelMap[state.groupBy] || 'Group';
+      $('#groupTable').innerHTML = groupTableHTML(
+        Domain.groupData(rows, state.groupBy),
+        false,
+        state.groupSort,
+        label
+      );
+    }
+
+    /**
+     * NoType panel: one section per period (tbl-title = period value),
+     * rows sorted by name, no period column.
+     */
+    function renderNoType() {
+      if (!state.records.length) {
+        $('#noTypeTable').innerHTML = '<div class="empty"><i data-lucide="inbox"></i>Load data first</div>';
+        refreshIcons();
+        return;
+      }
+      const nt = Domain.computeNoType();
+      if (!nt.sections.length) {
+        $('#noTypeTable').innerHTML = '<div class="empty"><i data-lucide="check-circle-2"></i>All rows have a type</div>';
+        refreshIcons();
+        return;
+      }
+
+      let h = '';
+      for (const sec of nt.sections) {
+        h += '<div class="tbl-title"><i data-lucide="calendar"></i>' + esc(sec.period) + '</div>';
+        h += '<table class="grid-tab"><thead><tr>';
+        h += '<th>Name</th><th>Tested</th><th>Positive</th><th>Pos</th>';
+        h += '</tr></thead><tbody>';
+
+        for (const g of sec.rows) {
+          const pos = g.tested > 0 ? (g.positive / g.tested * 100).toFixed(1) + '%' : '—';
+          h += '<tr' + (g.isOrphan ? ' class="no-org"' : '') + '>';
+          h += '<td class="name" title="' + esc(g.name) + '">' + esc(g.name) + '</td>';
+          h += '<td class="num">' + fmt(g.tested) + '</td>';
+          h += '<td class="num">' + fmt(g.positive) + '</td>';
+          h += '<td class="num">' + pos + '</td>';
+          h += '</tr>';
+        }
+
+        const sTested = sec.rows.reduce((s, g) => s + g.tested, 0);
+        const sPositive = sec.rows.reduce((s, g) => s + g.positive, 0);
+        const sPos = sTested > 0 ? (sPositive / sTested * 100).toFixed(1) + '%' : '—';
+        h += '<tr class="total"><td class="name">Total</td>';
+        h += '<td class="num">' + fmt(sTested) + '</td>';
+        h += '<td class="num">' + fmt(sPositive) + '</td>';
+        h += '<td class="num">' + sPos + '</td>';
+        h += '</tr>';
+        h += '</tbody></table>';
+      }
+      $('#noTypeTable').innerHTML = h;
+      refreshIcons();
+    }
+
+    function renderPivot(rows) {
+      if (!state.records.length) {
+        $('#pivotTable').innerHTML = '<div class="empty"><i data-lucide="inbox"></i>Load data first</div>';
+        refreshIcons();
+        return;
+      }
+      const p = Domain.computePivot(rows);
+      if (!p) {
+        $('#pivotTable').innerHTML = '<div class="empty"><i data-lucide="inbox"></i>No data</div>';
+        refreshIcons();
+        return;
+      }
+      if (p.tooBig) {
+        $('#pivotTable').innerHTML = '<div class="empty"><i data-lucide="alert-triangle"></i>' +
+          'Too many rows/cols (' + p.rowCount + ' × ' + p.colCount + '). Narrow filters.</div>';
+        refreshIcons();
+        return;
+      }
+
+      const { rowBy, colBy, valueBy, rowKeys, colKeys, cells, rowTotals, colTotals, grand } = p;
+
+      const val = (cell) => {
+        if (!cell) return '—';
+        if (valueBy === 'tested') return cell.tested === 0 ? '—' : fmt(cell.tested);
+        if (valueBy === 'positive') return cell.positive === 0 ? '—' : fmt(cell.positive);
+        if (valueBy === 'positivity') {
+          if (!cell.tested) return '—';
+          return (cell.positive / cell.tested * 100).toFixed(1) + '%';
+        }
+        return '—';
+      };
+
+      let h = '<table class="grid-tab"><thead><tr>';
+      h += '<th>' + rowBy + ' \\ ' + colBy + '</th>';
+      for (const ck of colKeys) h += '<th>' + esc(ck) + '</th>';
+      h += '<th>Tot</th></tr></thead><tbody>';
+
+      for (const rk of rowKeys) {
+        h += '<tr><td class="name" title="' + esc(rk) + '">' + esc(rk) + '</td>';
+        for (const ck of colKeys) {
+          h += '<td class="num">' + val(cells.get(rk + '\u0000' + ck)) + '</td>';
+        }
+        h += '<td class="num" style="font-weight:700">' + val(rowTotals.get(rk)) + '</td></tr>';
+      }
+
+      h += '<tr class="total"><td class="name">Total</td>';
+      for (const ck of colKeys) h += '<td class="num">' + val(colTotals.get(ck)) + '</td>';
+      h += '<td class="num">' + val(grand) + '</td></tr>';
+
+      h += '</tbody></table>';
+      $('#pivotTable').innerHTML = h;
+    }
+
+    return { renderAll, renderSummary, renderNoType, renderGrouping, renderPivot, groupTableHTML };
+  })();
+
+  /* ============================================================
+   * 7. Filters (dropdowns)
+   * ============================================================ */
+  const Filters = (() => {
+    const { $ } = Utils;
+    const dropdowns = {};
+
+    function init() {
+      dropdowns.type = Dropdown.create($('#typeDropdown'), {
+        getValues: () => state.uniqueTypes,
+        getSelected: () => state.filters.types,
+        allLabel: 'All types',
+        onChange: () => Views.renderAll()
+      });
+      dropdowns.ownership = Dropdown.create($('#ownershipDropdown'), {
+        getValues: () => state.uniqueOwnerships,
+        getSelected: () => state.filters.ownerships,
+        allLabel: 'All ownerships',
+        onChange: () => Views.renderAll()
+      });
+      dropdowns.period = Dropdown.create($('#periodDropdown'), {
+        getValues: () => state.uniquePeriods,
+        getSelected: () => state.filters.periods,
+        allLabel: 'All periods',
+        onChange: () => Views.renderAll()
+      });
+    }
+
+    function refresh() {
+      dropdowns.type.refresh();
+      dropdowns.ownership.refresh();
+      dropdowns.period.refresh();
+      $('#typeCount').textContent =
+        state.uniqueTypes.length ? '(' + state.uniqueTypes.length + ')' : '';
+    }
+
+    return { init, refresh };
+  })();
+
+  /* ============================================================
+   * 8. Exporters
+   * ============================================================ */
+  const Exporters = (() => {
+    const { fmt, toast, download, csvEscape, xmlEscape, sanitizeSheetName } = Utils;
+    const { MAIN_TITLE } = CONFIG;
+
+    function buildExportTables() {
+      const rows = Domain.getFiltered();
+      const tables = [];
+
+      // By Type
+      {
+        const g = Domain.groupData(rows, 'type').sort((a, b) => b.sum_tested - a.sum_tested);
+        const data = g.map(x => [
+          x.key, x.sum_tested, x.sum_positive,
+          x.positivity === null ? null : +x.positivity.toFixed(1)
+        ]);
+        const tt = g.reduce((s, x) => s + x.sum_tested, 0);
+        const tp = g.reduce((s, x) => s + x.sum_positive, 0);
+        data.push(['Total', tt, tp, tt > 0 ? +(tp / tt * 100).toFixed(1) : null]);
+        tables.push({ name: 'By Type', tab: 'Type', headers: ['Type','Tested','Positive','Positivity %'], rows: data });
+      }
+
+      // By Ownership
+      {
+        const g = Domain.groupData(rows, 'ownership').sort((a, b) => b.sum_tested - a.sum_tested);
+        const data = g.map(x => [
+          x.key, x.sum_tested, x.sum_positive,
+          x.positivity === null ? null : +x.positivity.toFixed(1)
+        ]);
+        const tt = g.reduce((s, x) => s + x.sum_tested, 0);
+        const tp = g.reduce((s, x) => s + x.sum_positive, 0);
+        data.push(['Total', tt, tp, tt > 0 ? +(tp / tt * 100).toFixed(1) : null]);
+        tables.push({ name: 'By Ownership', tab: 'Own', headers: ['Ownership','Tested','Positive','Positivity %'], rows: data });
+      }
+
+      // By Period (sorted by period)
+      if (state.uniquePeriods.length > 0 && state.uniquePeriods.length <= 24) {
+        const g = Domain.groupData(rows, 'period').sort((a, b) => String(a.key).localeCompare(String(b.key)));
+        const data = g.map(x => [
+          x.key, x.sum_tested, x.sum_positive,
+          x.positivity === null ? null : +x.positivity.toFixed(1)
+        ]);
+        const tt = g.reduce((s, x) => s + x.sum_tested, 0);
+        const tp = g.reduce((s, x) => s + x.sum_positive, 0);
+        data.push(['Total', tt, tp, tt > 0 ? +(tp / tt * 100).toFixed(1) : null]);
+        tables.push({ name: 'By Period', tab: 'Per', headers: ['Period','Tested','Positive','Positivity %'], rows: data });
+      }
+
+      // No Type — sections (per period, rows by name) + flat fallback
+      {
+        const nt = Domain.computeNoType();
+        if (nt.sections.length > 0) {
+          const sections = nt.sections.map(sec => {
+            const sRows = sec.rows.map(x => [
+              x.name, x.tested, x.positive,
+              x.tested > 0 ? +(x.positive / x.tested * 100).toFixed(1) : null
+            ]);
+            const sTested = sec.rows.reduce((s, g) => s + g.tested, 0);
+            const sPositive = sec.rows.reduce((s, g) => s + g.positive, 0);
+            sRows.push(['Total', sTested, sPositive,
+              sTested > 0 ? +(sPositive / sTested * 100).toFixed(1) : null]);
+            return {
+              title: sec.period,
+              headers: ['Name','Tested','Positive','Positivity %'],
+              rows: sRows
+            };
+          });
+
+          // Flat rows for CSV / JSON (period first, then name)
+          const flatRows = [];
+          for (const sec of nt.sections) {
+            for (const g of sec.rows) {
+              flatRows.push([
+                sec.period, g.name, g.tested, g.positive,
+                g.tested > 0 ? +(g.positive / g.tested * 100).toFixed(1) : null
+              ]);
+            }
+          }
+          flatRows.push([
+            'Total', '', nt.totalTested, nt.totalPositive,
+            nt.totalTested > 0 ? +(nt.totalPositive / nt.totalTested * 100).toFixed(1) : null
+          ]);
+
+          tables.push({
+            name: 'No Type by Period',
+            tab: 'NoType',
+            headers: ['Period','Name','Tested','Positive','Positivity %'],
+            rows: flatRows,
+            sections
+          });
+        }
+      }
+
+      // Group by
+      {
+        const g = Domain.groupData(rows, state.groupBy);
+        const sorted = g.slice().sort((a, b) => {
+          const k = state.groupSort;
+          if (k === 'key') return String(a.key).localeCompare(String(b.key));
+          const av = a[k], bv = b[k];
+          if (av === null || av === undefined) return 1;
+          if (bv === null || bv === undefined) return -1;
+          return bv - av;
+        });
+        const groupLabel = state.groupBy.charAt(0).toUpperCase() + state.groupBy.slice(1);
+        const headers = [groupLabel, 'Tested','Positive','Positivity %','Avg Positivity %','Orgs','Periods'];
+        const data = sorted.map(x => [
+          x.key, x.sum_tested, x.sum_positive,
+          x.positivity === null ? null : +x.positivity.toFixed(1),
+          x.avg_positivity === null ? null : +x.avg_positivity.toFixed(1),
+          x.unique_orgs, x.unique_periods
+        ]);
+        const tt = sorted.reduce((s, x) => s + x.sum_tested, 0);
+        const tp = sorted.reduce((s, x) => s + x.sum_positive, 0);
+        data.push(['Total', tt, tp, tt > 0 ? +(tp / tt * 100).toFixed(1) : null, null, null, null]);
+        tables.push({ name: 'Group by ' + state.groupBy, tab: 'Group', headers, rows: data });
+      }
+
+      // Pivot
+      {
+        const p = Domain.computePivot(rows);
+        if (p && !p.tooBig) {
+          const rawVal = (cell) => {
+            if (!cell) return null;
+            if (p.valueBy === 'tested') return cell.tested === 0 ? null : cell.tested;
+            if (p.valueBy === 'positive') return cell.positive === 0 ? null : cell.positive;
+            if (p.valueBy === 'positivity') {
+              return cell.tested > 0 ? +(cell.positive / cell.tested * 100).toFixed(1) : null;
+            }
+            return null;
+          };
+          const headers = [p.rowBy + ' / ' + p.colBy, ...p.colKeys, 'Total'];
+          const data = [];
+          for (const rk of p.rowKeys) {
+            const row = [rk];
+            for (const ck of p.colKeys) row.push(rawVal(p.cells.get(rk + '\u0000' + ck)));
+            row.push(rawVal(p.rowTotals.get(rk)));
+            data.push(row);
+          }
+          const totalRow = ['Total'];
+          for (const ck of p.colKeys) totalRow.push(rawVal(p.colTotals.get(ck)));
+          totalRow.push(rawVal(p.grand));
+          data.push(totalRow);
+          tables.push({
+            name: 'Pivot (' + p.rowBy + ' x ' + p.colBy + ')', tab: 'Pivot',
+            headers, rows: data, isPercent: p.valueBy === 'positivity'
+          });
+        }
+      }
+
+      return tables;
+    }
+
+    function buildRawRowsTable() {
+      const rows = Domain.getFiltered();
+      if (!rows.length) return null;
+      const headers = ['UID','Name','Type','Ownership','Period','Tested','Positive','Positivity %'];
+      const data = rows.map(r => {
+        const pos = Domain.rowPositivity(r);
+        return [
+          r.uid, r.name, r.type, r.ownership, r.period,
+          r.tested, r.positive,
+          pos === null ? null : +pos.toFixed(1)
+        ];
+      });
+      return { name: 'Raw Filtered Rows', tab: 'Raw', headers, rows: data };
+    }
+
+    function buildAllTables() {
+      const tables = buildExportTables();
+      const raw = buildRawRowsTable();
+      if (raw) tables.push(raw);
+      return tables;
+    }
+
+    function buildExcelXML(tables) {
+      const calcColWidth = (header, values) => {
+        let maxLen = String(header || '').length;
+        const limit = Math.min(values.length, 500);
+        for (let i = 0; i < limit; i++) {
+          const v = values[i];
+          if (v === null || v === undefined) continue;
+          const len = String(v).length;
+          if (len > maxLen) maxLen = len;
+        }
+        if (maxLen < 5) maxLen = 5;
+        return Math.min(Math.max(60, maxLen * 7 + 12), 260);
+      };
+
+      let xml = '<?xml version="1.0"?>\n<?mso-application progid="Excel.Sheet"?>\n';
+      xml += '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"\n';
+      xml += ' xmlns:o="urn:schemas-microsoft-com:office:office"\n';
+      xml += ' xmlns:x="urn:schemas-microsoft-com:office:excel"\n';
+      xml += ' xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">\n';
+
+      xml += '<Styles>\n';
+      xml += '  <Style ss:ID="Default" ss:Name="Normal"><Font ss:FontName="Calibri" ss:Size="11"/></Style>\n';
+
+      xml += '  <Style ss:ID="mainTitle">\n';
+      xml += '    <Font ss:FontName="Calibri" ss:Size="16" ss:Bold="1" ss:Color="#0F766E"/>\n';
+      xml += '    <Alignment ss:Horizontal="Left" ss:Vertical="Center"/>\n';
+      xml += '    <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#14B8A6"/></Borders>\n';
+      xml += '  </Style>\n';
+
+      xml += '  <Style ss:ID="subTitle">\n';
+      xml += '    <Font ss:FontName="Calibri" ss:Size="12" ss:Bold="1" ss:Color="#0F766E"/>\n';
+      xml += '    <Alignment ss:Horizontal="Left" ss:Vertical="Center"/>\n';
+      xml += '    <Interior ss:Color="#CCFBF1" ss:Pattern="Solid"/>\n';
+      xml += '    <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#14B8A6"/></Borders>\n';
+      xml += '  </Style>\n';
+
+      xml += '  <Style ss:ID="hdr">\n';
+      xml += '    <Font ss:FontName="Calibri" ss:Size="11" ss:Bold="1" ss:Color="#FFFFFF"/>\n';
+      xml += '    <Interior ss:Color="#0F766E" ss:Pattern="Solid"/>\n';
+      xml += '    <Alignment ss:Horizontal="Center" ss:Vertical="Center" ss:WrapText="1"/>\n';
+      xml += '    <Borders>\n';
+      xml += '      <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#14B8A6"/>\n';
+      xml += '      <Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#14B8A6"/>\n';
+      xml += '      <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#14B8A6"/>\n';
+      xml += '      <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#14B8A6"/>\n';
+      xml += '    </Borders>\n';
+      xml += '  </Style>\n';
+
+      xml += '  <Style ss:ID="txt">\n';
+      xml += '    <Font ss:FontName="Calibri" ss:Size="11"/>\n';
+      xml += '    <Alignment ss:Horizontal="Left" ss:Vertical="Center"/>\n';
+      xml += '    <Borders>\n';
+      xml += '      <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/>\n';
+      xml += '      <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/>\n';
+      xml += '      <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/>\n';
+      xml += '    </Borders>\n';
+      xml += '  </Style>\n';
+
+      xml += '  <Style ss:ID="num">\n';
+      xml += '    <NumberFormat ss:Format="#,##0"/>\n';
+      xml += '    <Alignment ss:Horizontal="Right" ss:Vertical="Center"/>\n';
+      xml += '    <Font ss:FontName="Calibri" ss:Size="11"/>\n';
+      xml += '    <Borders>\n';
+      xml += '      <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/>\n';
+      xml += '      <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/>\n';
+      xml += '      <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/>\n';
+      xml += '    </Borders>\n';
+      xml += '  </Style>\n';
+
+      xml += '  <Style ss:ID="pct">\n';
+      xml += '    <NumberFormat ss:Format="0.0&quot;%&quot;"/>\n';
+      xml += '    <Alignment ss:Horizontal="Right" ss:Vertical="Center"/>\n';
+      xml += '    <Font ss:FontName="Calibri" ss:Size="11"/>\n';
+      xml += '    <Borders>\n';
+      xml += '      <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/>\n';
+      xml += '      <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/>\n';
+      xml += '      <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/>\n';
+      xml += '    </Borders>\n';
+      xml += '  </Style>\n';
+
+      xml += '  <Style ss:ID="tot">\n';
+      xml += '    <Font ss:FontName="Calibri" ss:Size="11" ss:Bold="1" ss:Color="#0F766E"/>\n';
+      xml += '    <Interior ss:Color="#CCFBF1" ss:Pattern="Solid"/>\n';
+      xml += '    <Alignment ss:Horizontal="Left" ss:Vertical="Center"/>\n';
+      xml += '    <Borders>\n';
+      xml += '      <Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#0F766E"/>\n';
+      xml += '      <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#99F6E4"/>\n';
+      xml += '      <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#99F6E4"/>\n';
+      xml += '      <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#99F6E4"/>\n';
+      xml += '    </Borders>\n';
+      xml += '  </Style>\n';
+
+      xml += '  <Style ss:ID="num_tot">\n';
+      xml += '    <NumberFormat ss:Format="#,##0"/>\n';
+      xml += '    <Alignment ss:Horizontal="Right" ss:Vertical="Center"/>\n';
+      xml += '    <Font ss:FontName="Calibri" ss:Size="11" ss:Bold="1" ss:Color="#0F766E"/>\n';
+      xml += '    <Interior ss:Color="#CCFBF1" ss:Pattern="Solid"/>\n';
+      xml += '    <Borders>\n';
+      xml += '      <Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#0F766E"/>\n';
+      xml += '      <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#99F6E4"/>\n';
+      xml += '      <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#99F6E4"/>\n';
+      xml += '      <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#99F6E4"/>\n';
+      xml += '    </Borders>\n';
+      xml += '  </Style>\n';
+
+      xml += '  <Style ss:ID="pct_tot">\n';
+      xml += '    <NumberFormat ss:Format="0.0&quot;%&quot;"/>\n';
+      xml += '    <Alignment ss:Horizontal="Right" ss:Vertical="Center"/>\n';
+      xml += '    <Font ss:FontName="Calibri" ss:Size="11" ss:Bold="1" ss:Color="#0F766E"/>\n';
+      xml += '    <Interior ss:Color="#CCFBF1" ss:Pattern="Solid"/>\n';
+      xml += '    <Borders>\n';
+      xml += '      <Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#0F766E"/>\n';
+      xml += '      <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#99F6E4"/>\n';
+      xml += '      <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#99F6E4"/>\n';
+      xml += '      <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#99F6E4"/>\n';
+      xml += '    </Borders>\n';
+      xml += '  </Style>\n';
+
+      xml += '</Styles>\n';
+
+      const usedNames = new Set();
+      for (const t of tables) {
+        const base = sanitizeSheetName(t.tab || t.name).replace(/\s+/g, '');
+        let sheetName = base;
+        let i = 1;
+        while (usedNames.has(sheetName)) sheetName = base + (++i);
+        usedNames.add(sheetName);
+
+        // ── Section-based sheet (NoType) ──
+        if (t.sections) {
+          const maxCols = Math.max(...t.sections.map(s => s.headers.length));
+          const allRows = t.sections.flatMap(s => s.rows);
+
+          xml += '<Worksheet ss:Name="' + xmlEscape(sheetName) + '">\n';
+          xml += '  <Table>\n';
+
+          for (let ci = 0; ci < maxCols; ci++) {
+            const header = t.sections[0].headers[ci] || '';
+            const values = allRows.map(r => r[ci]);
+            xml += '    <Column ss:Width="' + calcColWidth(header, values) + '"/>\n';
+          }
+
+          // Main title row
+          xml += '    <Row ss:Height="26">\n';
+          xml += '      <Cell ss:StyleID="mainTitle" ss:MergeAcross="' + (maxCols - 1) + '">';
+          xml += '<Data ss:Type="String">' + xmlEscape(MAIN_TITLE) + '</Data></Cell>\n';
+          xml += '    </Row>\n';
+
+          // Sections
+          for (let si = 0; si < t.sections.length; si++) {
+            const sec = t.sections[si];
+
+            // Section title
+            xml += '    <Row ss:Height="20">\n';
+            xml += '      <Cell ss:StyleID="subTitle" ss:MergeAcross="' + (sec.headers.length - 1) + '">';
+            xml += '<Data ss:Type="String">' + xmlEscape(sec.title) + '</Data></Cell>\n';
+            xml += '    </Row>\n';
+
+            // Header row
+            xml += '    <Row ss:Height="24">\n';
+            for (const h of sec.headers) {
+              xml += '      <Cell ss:StyleID="hdr"><Data ss:Type="String">' + xmlEscape(h) + '</Data></Cell>\n';
+            }
+            xml += '    </Row>\n';
+
+            // Data rows
+            for (let ri = 0; ri < sec.rows.length; ri++) {
+              const row = sec.rows[ri];
+              const isTotal = ri === sec.rows.length - 1 &&
+                              typeof row[0] === 'string' && row[0].toLowerCase() === 'total';
+              xml += '    <Row>\n';
+              for (let ci = 0; ci < row.length; ci++) {
+                const cell = row[ci];
+                const isPctCol = String(sec.headers[ci] || '').includes('%');
+                if (cell === null || cell === undefined || cell === '') {
+                  xml += '      <Cell ss:StyleID="' + (isTotal ? 'tot' : 'txt') + '"/>\n';
+                } else if (typeof cell === 'number') {
+                  const styleId = isTotal ? (isPctCol ? 'pct_tot' : 'num_tot') : (isPctCol ? 'pct' : 'num');
+                  xml += '      <Cell ss:StyleID="' + styleId + '"><Data ss:Type="Number">' + cell + '</Data></Cell>\n';
+                } else {
+                  xml += '      <Cell ss:StyleID="' + (isTotal ? 'tot' : 'txt') + '"><Data ss:Type="String">' + xmlEscape(cell) + '</Data></Cell>\n';
+                }
+              }
+              xml += '    </Row>\n';
+            }
+
+            if (si < t.sections.length - 1) xml += '    <Row/>\n';
+          }
+
+          xml += '  </Table>\n';
+          xml += '  <WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">\n';
+          xml += '    <FreezePanes/>\n';
+          xml += '    <FrozenNoSplit/>\n';
+          xml += '    <SplitHorizontal>1</SplitHorizontal>\n';
+          xml += '    <TopRowBottomPane>1</TopRowBottomPane>\n';
+          xml += '    <ActivePane>2</ActivePane>\n';
+          xml += '  </WorksheetOptions>\n';
+          xml += '</Worksheet>\n';
+          continue;
+        }
+
+        // ── Flat sheet ──
+        const colIsPercent = t.headers.map((h, ci) => {
+          if (String(h).includes('%')) return true;
+          if (t.isPercent && ci > 0) return true;
+          return false;
+        });
+
+        xml += '<Worksheet ss:Name="' + xmlEscape(sheetName) + '">\n';
+        xml += '  <Table>\n';
+
+        for (let ci = 0; ci < t.headers.length; ci++) {
+          const colValues = t.rows.map(r => r[ci]);
+          xml += '    <Column ss:Width="' + calcColWidth(t.headers[ci], colValues) + '"/>\n';
+        }
+
+        // Main title row
+        xml += '    <Row ss:Height="26">\n';
+        xml += '      <Cell ss:StyleID="mainTitle" ss:MergeAcross="' + (t.headers.length - 1) + '">';
+        xml += '<Data ss:Type="String">' + xmlEscape(MAIN_TITLE) + '</Data></Cell>\n';
+        xml += '    </Row>\n';
+
+        // Subtitle row
+        xml += '    <Row ss:Height="20">\n';
+        xml += '      <Cell ss:StyleID="subTitle" ss:MergeAcross="' + (t.headers.length - 1) + '">';
+        xml += '<Data ss:Type="String">' + xmlEscape(t.name) + '</Data></Cell>\n';
+        xml += '    </Row>\n';
+
+        // Header row
+        xml += '    <Row ss:Height="24">\n';
+        for (const h of t.headers) {
+          xml += '      <Cell ss:StyleID="hdr"><Data ss:Type="String">' + xmlEscape(h) + '</Data></Cell>\n';
+        }
+        xml += '    </Row>\n';
+
+        // Data rows
+        for (let ri = 0; ri < t.rows.length; ri++) {
+          const row = t.rows[ri];
+          const isTotal = ri === t.rows.length - 1 &&
+                          typeof row[0] === 'string' && row[0].toLowerCase() === 'total';
+
+          xml += '    <Row>\n';
+          for (let ci = 0; ci < row.length; ci++) {
+            const cell = row[ci];
+            const isPctCol = colIsPercent[ci];
+
+            if (cell === null || cell === undefined || cell === '') {
+              const styleId = isTotal ? 'tot' : 'txt';
+              xml += '      <Cell ss:StyleID="' + styleId + '"/>\n';
+            } else if (typeof cell === 'number') {
+              const styleId = isTotal
+                ? (isPctCol ? 'pct_tot' : 'num_tot')
+                : (isPctCol ? 'pct' : 'num');
+              xml += '      <Cell ss:StyleID="' + styleId + '"><Data ss:Type="Number">' + cell + '</Data></Cell>\n';
+            } else {
+              const styleId = isTotal ? 'tot' : 'txt';
+              xml += '      <Cell ss:StyleID="' + styleId + '"><Data ss:Type="String">' + xmlEscape(cell) + '</Data></Cell>\n';
+            }
+          }
+          xml += '    </Row>\n';
+        }
+
+        xml += '  </Table>\n';
+
+        xml += '  <WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">\n';
+        xml += '    <FreezePanes/>\n';
+        xml += '    <FrozenNoSplit/>\n';
+        xml += '    <SplitHorizontal>3</SplitHorizontal>\n';
+        xml += '    <TopRowBottomPane>3</TopRowBottomPane>\n';
+        xml += '    <ActivePane>2</ActivePane>\n';
+        xml += '  </WorksheetOptions>\n';
+
+        xml += '</Worksheet>\n';
+      }
+
+      xml += '</Workbook>';
+      return xml;
+    }
+
+    /* ── raw exports ── */
+    function exportCSV() {
+      const rows = Domain.getFiltered();
+      if (!rows.length) { toast('No rows to export'); return; }
+      const header = 'uid,name,type,ownership,period,tested,positive,positivity';
+      const lines = rows.map(r => {
+        const pos = Domain.rowPositivity(r);
+        return [
+          csvEscape(r.uid), csvEscape(r.name), csvEscape(r.type), csvEscape(r.ownership),
+          csvEscape(r.period),
+          r.tested === null ? '' : r.tested,
+          r.positive === null ? '' : r.positive,
+          pos === null ? '' : pos.toFixed(1)
+        ].join(',');
+      });
+      download([header, ...lines].join('\n'), 'dhis2-filtered.csv', 'text/csv');
+      toast('Downloaded CSV (' + fmt(rows.length) + ' rows)');
+    }
+
+    function exportJSON() {
+      const rows = Domain.getFiltered();
+      if (!rows.length) { toast('No rows to export'); return; }
+      download(JSON.stringify(rows, null, 2), 'dhis2-filtered.json', 'application/json');
+      toast('Downloaded JSON (' + fmt(rows.length) + ' rows)');
+    }
+
+    function exportSQL() {
+      const rows = Domain.getFiltered();
+      if (!rows.length) { toast('No rows to export'); return; }
+      const L = [
+        '-- Requires UNIQUE constraint on (uid, period)',
+        '-- CREATE TABLE IF NOT EXISTS record (uid TEXT NOT NULL, period TEXT NOT NULL, tested INTEGER, positive INTEGER, PRIMARY KEY (uid, period));',
+        '', 'PRAGMA foreign_keys = ON;', 'BEGIN TRANSACTION;', ''
+      ];
+      const CHUNK = 400;
+      for (let i = 0; i < rows.length; i += CHUNK) {
+        const slice = rows.slice(i, i + CHUNK);
+        const values = slice.map(r => '  (' + [
+          "'" + String(r.uid).replace(/'/g, "''") + "'",
+          "'" + String(r.period).replace(/'/g, "''") + "'",
+          r.tested === null ? 'NULL' : r.tested,
+          r.positive === null ? 'NULL' : r.positive
+        ].join(', ') + ')').join(',\n');
+        L.push('INSERT INTO record (uid, period, tested, positive) VALUES\n' +
+          values + '\nON CONFLICT(uid, period) DO UPDATE SET tested = excluded.tested, positive = excluded.positive;');
+      }
+      L.push('', 'COMMIT;');
+      download(L.join('\n'), 'dhis2-filtered.sql', 'application/sql');
+      toast('Downloaded SQL (' + fmt(rows.length) + ' rows)');
+    }
+
+    /* ── table exports ── */
+    function exportTablesJSON() {
+      const tables = buildExportTables();
+      if (!tables.length) { toast('No tables to export'); return; }
+      const out = {};
+      for (const t of tables) {
+        out[t.name] = t.rows.map(row => {
+          const obj = {};
+          t.headers.forEach((h, i) => { obj[h] = row[i]; });
+          return obj;
+        });
+      }
+      download(JSON.stringify(out, null, 2), 'dhis2-tables.json', 'application/json');
+      toast('Downloaded JSON (' + tables.length + ' tables)');
+    }
+
+    function exportTablesCSV() {
+      const tables = buildExportTables();
+      if (!tables.length) { toast('No tables to export'); return; }
+      const parts = [];
+      for (const t of tables) {
+        const lines = ['# ' + t.name];
+        lines.push(t.headers.map(csvEscape).join(','));
+        for (const row of t.rows) lines.push(row.map(csvEscape).join(','));
+        parts.push(lines.join('\n'));
+      }
+      download(parts.join('\n\n'), 'dhis2-tables.csv', 'text/csv');
+      toast('Downloaded CSV (' + tables.length + ' tables)');
+    }
+
+    function exportTablesExcel() {
+      const tables = buildExportTables();
+      if (!tables.length) { toast('No tables to export'); return; }
+      download(buildExcelXML(tables), 'dhis2-tables.xls', 'application/vnd.ms-excel');
+      toast('Downloaded Excel (' + tables.length + ' sheets)');
+    }
+
+    function exportAllExcel() {
+      const tables = buildAllTables();
+      if (!tables.length) { toast('No tables to export'); return; }
+      download(buildExcelXML(tables), 'malaria-testing-all.xls', 'application/vnd.ms-excel');
+      toast('Downloaded ALL (' + tables.length + ' sheets)');
+    }
+
+    return {
+      exportCSV, exportJSON, exportSQL,
+      exportTablesJSON, exportTablesCSV, exportTablesExcel,
+      exportAllExcel,
+      buildExportTables, buildAllTables, buildRawRowsTable
+    };
+  })();
+
+  /* ============================================================
+   * 9. UI helpers
+   * ============================================================ */
+  const UI = (() => {
+    const { $, fmt, refreshIcons } = Utils;
+
+    function setBadge(status, title) {
+      const b = $('#badge');
+      b.className = 'badge' + (status ? ' ' + status : '');
+      if (title) b.title = title;
+    }
+
+    function setProgress(visible) {
+      $('#progress').hidden = !visible;
+    }
+
+    function setLoadBtn(loading) {
+      const btn = $('#loadBtn');
+      btn.disabled = loading;
+      if (loading) {
+        btn.innerHTML = '<i data-lucide="loader-2" class="spin"></i><span>Loading…</span>';
+      } else {
+        btn.innerHTML = '<i data-lucide="database"></i><span>Load from database</span>';
+      }
+      refreshIcons();
+    }
+
+    function updateFooter() {
+      const el = $('#footerStats');
+      if (state.records.length) {
+        el.textContent = 'Malaria Testing · ' + fmt(state.records.length) + ' records · ' +
+          fmt(state.orgs.length) + ' orgs · ' + state.uniquePeriods.length + ' periods';
+      } else {
+        el.textContent = 'Malaria Testing · v1.0 · no data loaded';
+      }
+    }
+
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      document.querySelectorAll('.tab').forEach(b => {
+        b.classList.toggle('active', b.dataset.tab === tabName);
+      });
+      document.querySelectorAll('.panel').forEach(p => {
+        p.classList.toggle('active', p.dataset.panel === tabName);
+      });
+    }
+
+    function bindTabs() {
+      document.querySelectorAll('.tab').forEach(b => {
+        b.addEventListener('click', () => switchTab(b.dataset.tab));
+      });
+    }
+
+    return { setBadge, setProgress, setLoadBtn, updateFooter, switchTab, bindTabs };
+  })();
+
+  /* ============================================================
+   * 10. DB connection state
+   * ============================================================ */
+  const DB = (() => {
+    const DISABLED_TABS = ['filter', 'notype', 'group'];
+
+    function set(connected) {
+      const on = !!connected;
+      state.db['is-connect'] = on;
+
+      document.body.setAttribute('data-db-status', on ? 'connected' : 'disconnected');
+
+      document.querySelectorAll('.export-btn').forEach(el => { el.disabled = !on; });
+
+      document.querySelectorAll('.tab').forEach(el => {
+        if (DISABLED_TABS.includes(el.dataset.tab)) el.disabled = !on;
+      });
+
+      if (!on) {
+        const active = document.querySelector('.tab.active');
+        if (active && DISABLED_TABS.includes(active.dataset.tab)) {
+          UI.switchTab('data');
+        }
+        Dropdown.close();
+      }
+    }
+
+    function isConnected() {
+      return !!state.db['is-connect'];
+    }
+
+    return { set, isConnected };
+  })();
+
+  /* ============================================================
+   * 11. Loader
+   * ============================================================ */
+  const Loader = (() => {
+    const { $, fmt, toast } = Utils;
+
+    async function loadData() {
+      const apiKey = ($('#apiKey').value || '').trim();
+      if (!apiKey) { toast('Enter the X-API-Key first'); $('#apiKey').focus(); return; }
+      try { localStorage.setItem(CONFIG.API_KEY_STORAGE_KEY, apiKey); } catch(_) {}
+      state.apiKey = apiKey;
+
+      const loadStatus = $('#loadStatus');
+      loadStatus.textContent = 'Loading…';
+      loadStatus.style.color = 'var(--muted)';
+      UI.setLoadBtn(true);
+      UI.setBadge('loading', 'loading…');
+      UI.setProgress(true);
+      DB.set(false);
+
+      try {
+        const [orgsRes, recordsRes] = await Promise.all([
+          API.dbQuery('SELECT uid, name, type, ownership FROM organization', apiKey),
+          API.dbQuery('SELECT uid, period, tested, positive FROM record', apiKey)
+        ]);
+
+        state.orgs = (orgsRes.rows || []).map(r => ({
+          uid: r.uid || '', name: r.name || '',
+          type: r.type || '', ownership: r.ownership || ''
+        }));
+        state.records = (recordsRes.rows || []).map(r => ({
+          uid: r.uid || '', period: r.period || '',
+          tested: r.tested === null || r.tested === undefined ? null : Number(r.tested),
+          positive: r.positive === null || r.positive === undefined ? null : Number(r.positive)
+        }));
+
+        state.orgByUid = new Map(state.orgs.map(o => [o.uid, o]));
+        state.joined = state.records.map(r => {
+          const org = state.orgByUid.get(r.uid);
+          return {
+            uid: r.uid, period: r.period, tested: r.tested, positive: r.positive,
+            name: org ? org.name : '', type: org ? org.type : '', ownership: org ? org.ownership : ''
+          };
+        });
+
+        state.uniqueTypes = [...new Set(state.orgs.map(o => o.type).filter(Boolean))].sort();
+        state.uniqueOwnerships = [...new Set(state.orgs.map(o => o.ownership).filter(Boolean))].sort();
+        state.uniquePeriods = [...new Set(state.records.map(r => r.period).filter(Boolean))].sort();
+
+        state.filters.types = new Set();
+        state.filters.ownerships = new Set();
+        state.filters.periods = new Set();
+        state.filters.search = '';
+        state.filters.minPos = null;
+        state.filters.maxPos = null;
+
+        Filters.refresh();
+        Views.renderAll();
+        UI.updateFooter();
+
+        const withData = new Set(state.records.map(r => r.uid)).size;
+        const coverage = state.orgs.length ? Math.round(withData / state.orgs.length * 100) : 0;
+        loadStatus.innerHTML = '✓ Loaded <strong>' + fmt(state.orgs.length) + '</strong> orgs · ' +
+          '<strong>' + fmt(state.records.length) + '</strong> records · ' +
+          coverage + '% orgs with data';
+        loadStatus.style.color = 'var(--dark-teal)';
+
+        UI.setBadge('ok', fmt(state.records.length) + ' rows');
+        DB.set(true);
+        toast('Loaded ' + fmt(state.records.length) + ' records');
+        UI.switchTab('filter');
+      } catch (e) {
+        loadStatus.textContent = '✗ ' + e.message;
+        loadStatus.style.color = '#b91c1c';
+        UI.setBadge('error', 'error');
+        DB.set(false);
+        toast('Load failed: ' + e.message);
+        console.error(e);
+      } finally {
+        UI.setLoadBtn(false);
+        UI.setProgress(false);
+      }
+    }
+
+    return { loadData };
+  })();
+
+  /* ============================================================
+   * 12. Expose state helpers
+   * ============================================================ */
+  window.DHISAnalyticsState = state;
+  window.DHISAnalytics = { state, API, Domain, Views, Filters, Exporters, UI, DB, Loader, Utils };
+
+  state.buildAllTables = Exporters.buildAllTables;
+  state.exportAll = Exporters.exportAllExcel;
+
+  state.exportAllJSON = function () {
+    const tables = Exporters.buildAllTables();
+    if (!tables.length) { Utils.toast('No tables to export'); return; }
+    const out = {};
+    for (const t of tables) {
+      out[t.name] = t.rows.map(row => {
+        const obj = {};
+        t.headers.forEach((h, i) => { obj[h] = row[i]; });
+        return obj;
+      });
+    }
+    Utils.download(JSON.stringify(out, null, 2), 'dhis2-all.json', 'application/json');
+    Utils.toast('Downloaded ALL JSON (' + tables.length + ' tables)');
+  };
+
+  state.exportAllCSV = function () {
+    const tables = Exporters.buildAllTables();
+    if (!tables.length) { Utils.toast('No tables to export'); return; }
+    const parts = [];
+    for (const t of tables) {
+      const lines = ['# ' + t.name];
+      lines.push(t.headers.map(Utils.csvEscape).join(','));
+      for (const row of t.rows) lines.push(row.map(Utils.csvEscape).join(','));
+      parts.push(lines.join('\n'));
+    }
+    Utils.download(parts.join('\n\n'), 'dhis2-all.csv', 'text/csv');
+    Utils.toast('Downloaded ALL CSV (' + tables.length + ' tables)');
+  };
+
+  /* ============================================================
+   * 13. Init
+   * ============================================================ */
+  (function initApp() {
+    const { $ } = Utils;
+
+    Filters.init();
+    UI.bindTabs();
+
+    $('#loadBtn').addEventListener('click', Loader.loadData);
+    $('#apiKey').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') Loader.loadData();
+    });
+
+    $('#selectAllBtn').addEventListener('click', () => {
+      state.filters.types = new Set(state.uniqueTypes);
+      state.filters.ownerships = new Set(state.uniqueOwnerships);
+      state.filters.periods = new Set(state.uniquePeriods);
+      Filters.refresh();
+      Views.renderAll();
+    });
+
+    $('#clearBtn').addEventListener('click', () => {
+      state.filters.types.clear();
+      state.filters.ownerships.clear();
+      state.filters.periods.clear();
+      state.filters.search = '';
+      state.filters.minPos = null;
+      state.filters.maxPos = null;
+      Filters.refresh();
+      Views.renderAll();
+    });
+
+    $('#groupBy').addEventListener('change', (e) => {
+      state.groupBy = e.target.value;
+      Views.renderAll();
+    });
+    $('#groupSort').addEventListener('change', (e) => {
+      state.groupSort = e.target.value;
+      Views.renderAll();
+    });
+    $('#pivotRows').addEventListener('change', (e) => {
+      state.pivotRows = e.target.value;
+      Views.renderAll();
+    });
+    $('#pivotValue').addEventListener('change', (e) => {
+      state.pivotValue = e.target.value;
+      Views.renderAll();
+    });
+
+    $('#exportCsv').addEventListener('click', Exporters.exportCSV);
+    $('#exportJson').addEventListener('click', Exporters.exportJSON);
+    $('#exportSql').addEventListener('click', Exporters.exportSQL);
+    $('#exportTablesJson').addEventListener('click', Exporters.exportTablesJSON);
+    $('#exportTablesCsv').addEventListener('click', Exporters.exportTablesCSV);
+    $('#exportTablesExcel').addEventListener('click', Exporters.exportTablesExcel);
+    $('#exportAllExcel').addEventListener('click', Exporters.exportAllExcel);
+
+    try {
+      const saved = localStorage.getItem(CONFIG.API_KEY_STORAGE_KEY);
+      if (saved) $('#apiKey').value = saved;
+    } catch(_) {}
+
+    DB.set(false);
+
+    UI.updateFooter();
+    Views.renderAll();
+    Utils.refreshIcons();
+  })();
+
+})();
+</script>
+
+</body>
+</html>

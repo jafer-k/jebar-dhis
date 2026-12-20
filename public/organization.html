@@ -1,0 +1,1072 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="theme-color" content="#0f766e">
+<title>Organization Extractor</title>
+<script src="https://unpkg.com/lucide@latest"></script>
+<style>
+  :root{
+    --teal:#14b8a6; --dark-teal:#0f766e;
+    --teal-soft:#ccfbf1; --dark-teal-soft:#99f6e4;
+    --gray:#64748b; --gray-soft:#e2e8f0; --gray-bg:#f1f5f9;
+    --white:#ffffff; --black:#0f172a;
+    --excel:#217346; --excel-soft:#d1fae5;
+    --border:#e2e8f0; --text:#0f172a; --muted:#64748b;
+    --bg:#f1f5f9; --surface:#ffffff;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --gap:2px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden}
+  body{
+    display:flex;flex-direction:column;gap:var(--gap);
+    background:var(--bg);color:var(--text);
+    font:11px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+
+  /* header */
+  header{
+    display:flex;align-items:center;gap:6px;
+    padding:6px 8px;padding-top:calc(6px + env(safe-area-inset-top));
+    background:var(--surface);border-bottom:1px solid var(--border);
+    flex-shrink:0;
+  }
+  .logo{
+    width:26px;height:26px;border-radius:6px;
+    background:var(--dark-teal);color:var(--white);
+    display:grid;place-items:center;flex-shrink:0;
+  }
+  .logo svg{width:15px;height:15px}
+  header h1{
+    margin:0;font-size:12px;font-weight:700;letter-spacing:-0.2px;
+    color:var(--black);white-space:nowrap;overflow:hidden;
+    text-overflow:ellipsis;flex:1;
+  }
+  .badge{
+    display:inline-flex;align-items:center;gap:4px;
+    padding:3px 7px;border-radius:99px;
+    background:var(--gray-soft);color:var(--gray);
+    font-size:9px;font-weight:700;white-space:nowrap;
+    transition:.2s;flex-shrink:0;
+  }
+  .badge .dot{width:5px;height:5px;border-radius:99px;background:var(--gray);transition:.2s}
+  .badge.ok{background:var(--teal-soft);color:var(--dark-teal)}
+  .badge.ok .dot{background:var(--teal)}
+  .badge.loading{background:var(--gray-soft);color:var(--dark-teal)}
+  .badge.loading .dot{background:var(--teal);animation:pulse 1s infinite}
+  .badge.error{background:#fee2e2;color:#b91c1c}
+  .badge.error .dot{background:#ef4444}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+  /* progress */
+  .progress{height:2px;background:var(--border);overflow:hidden;flex-shrink:0}
+  .progress[hidden]{display:none}
+  .progress-bar{height:100%;background:var(--teal);width:30%;animation:slide 1.4s infinite ease-in-out}
+  @keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(400%)}}
+
+  /* main */
+  main{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:var(--gap)}
+
+  /* tab bar */
+  .tabbar{
+    display:flex;gap:2px;padding:3px 4px;
+    background:var(--surface);border-bottom:1px solid var(--border);
+    overflow-x:auto;flex-shrink:0;scrollbar-width:none;
+    -webkit-overflow-scrolling:touch;
+  }
+  .tabbar::-webkit-scrollbar{display:none}
+  .tab{
+    display:inline-flex;align-items:center;gap:3px;
+    padding:5px 8px;font-size:10px;font-weight:700;
+    color:var(--gray);background:transparent;border:none;
+    border-radius:5px;cursor:pointer;white-space:nowrap;
+    flex-shrink:0;transition:.15s;font-family:inherit;
+  }
+  .tab svg{width:11px;height:11px}
+  .tab:active{transform:scale(.95)}
+  .tab.active{color:var(--white);background:var(--dark-teal);box-shadow:0 1px 2px rgba(15,118,110,.3)}
+
+  /* panels */
+  .panels{flex:1;min-height:0;position:relative;overflow:hidden}
+  .panel{
+    position:absolute;inset:0;overflow-y:auto;overflow-x:auto;
+    padding:6px;display:none;-webkit-overflow-scrolling:touch;
+  }
+  .panel.active{display:block}
+
+  /* card */
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px;margin-bottom:6px}
+  .card:last-child{margin-bottom:0}
+  .card h2{
+    margin:0 0 6px;font-size:9px;font-weight:700;
+    text-transform:uppercase;letter-spacing:.5px;color:var(--muted);
+  }
+
+  /* dropzone */
+  .dz{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:4px;padding:20px 12px;text-align:center;
+    border:2px dashed var(--border);border-radius:8px;
+    background:var(--gray-bg);cursor:pointer;transition:.15s;
+  }
+  .dz:hover,.dz.drag{border-color:var(--teal);background:var(--teal-soft)}
+  .dz-icon{font-size:20px;color:var(--dark-teal)}
+  .dz-icon svg{width:22px;height:22px}
+  .dz-title{font-weight:700;font-size:11px;color:var(--black)}
+  .dz-sub{font-size:9.5px;color:var(--muted)}
+
+  /* chips/pills */
+  .pills{display:flex;flex-wrap:wrap;gap:4px}
+  .pill{
+    display:inline-flex;align-items:center;gap:3px;
+    padding:2px 7px;border-radius:99px;
+    font-size:9px;font-weight:700;
+    border:1px solid var(--border);background:var(--white);color:var(--gray);
+    white-space:nowrap;cursor:pointer;transition:.15s;
+  }
+  .pill:hover{border-color:var(--teal)}
+  .pill .num{font-family:var(--mono);font-size:9px}
+  .pill.total{border-color:var(--dark-teal);background:var(--teal-soft);color:var(--dark-teal)}
+  .pill.warn{border-color:#fca5a5;background:#fee2e2;color:#991b1b}
+
+  /* type tags */
+  .type-tag{
+    display:inline-block;padding:1px 5px;border:1px solid var(--border);
+    border-radius:4px;font-weight:700;font-size:8.5px;color:var(--muted);
+    background:var(--white);text-transform:uppercase;letter-spacing:.3px;
+  }
+  .type-tag[data-type="Health Center"]{background:#dbeafe;color:#1e40af;border-color:#93c5fd}
+  .type-tag[data-type="Health Post"]{background:#dcfce7;color:#166534;border-color:#86efac}
+  .type-tag[data-type="Hospital"]{background:#fee2e2;color:#991b1b;border-color:#fca5a5}
+  .type-tag[data-type="Clinic"]{background:#e0e7ff;color:#3730a3;border-color:#a5b4fc}
+  .type-tag[data-type="PHCU"]{background:#fef3c7;color:#92400e;border-color:#fcd34d}
+  .type-tag[data-type="Federal"]{background:#e0e7ff;color:#3730a3;border-color:#a5b4fc}
+  .type-tag[data-type="Region"]{background:#e0e7ff;color:#3730a3;border-color:#a5b4fc}
+  .type-tag[data-type="Country"]{background:#f3e8ff;color:#6b21a8;border-color:#d8b4fe}
+  .type-tag[data-type="Zone"]{background:#fef3c7;color:#92400e;border-color:#fcd34d}
+  .type-tag[data-type="Woreda"]{background:#fce7f3;color:#9d174d;border-color:#f9a8d4}
+  .type-tag[data-type=""]{opacity:.5;font-style:italic}
+
+  .ownership-tag{
+    display:inline-block;padding:1px 5px;border:1px solid var(--border);
+    border-radius:4px;font-weight:700;font-size:8.5px;color:var(--muted);
+    background:var(--white);
+  }
+  .ownership-tag[data-ownership="Public"]{background:#dcfce7;color:#166534;border-color:#86efac}
+  .ownership-tag[data-ownership="Private"]{background:#ede9fe;color:#5b21b6;border-color:#c4b5fd}
+  .ownership-tag[data-ownership=""]{opacity:.5;font-style:italic}
+
+  /* form */
+  .field{display:block;margin-bottom:6px}
+  .field:last-child{margin-bottom:0}
+  .field > span{
+    display:block;font-size:9px;font-weight:700;text-transform:uppercase;
+    letter-spacing:.4px;color:var(--muted);margin-bottom:3px;
+  }
+  .field input{
+    width:100%;background:var(--white);border:1px solid var(--border);
+    border-radius:6px;padding:6px 8px;font-size:11px;color:var(--text);
+    outline:none;font-family:var(--mono);transition:.15s;
+  }
+  .field input:focus{border-color:var(--teal);box-shadow:0 0 0 2px var(--teal-soft)}
+
+  /* buttons */
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:4px;
+    height:30px;padding:0 10px;font-size:10px;font-weight:700;
+    font-family:inherit;color:var(--white);background:var(--dark-teal);
+    border:1px solid var(--dark-teal);border-radius:6px;cursor:pointer;
+    transition:.15s;white-space:nowrap;
+  }
+  .btn svg{width:12px;height:12px}
+  .btn:active{transform:scale(.97)}
+  .btn:disabled{opacity:.4;cursor:not-allowed;transform:none}
+  .btn.ghost{background:var(--white);color:var(--text);border-color:var(--border)}
+  .btn.ghost:hover{border-color:var(--teal)}
+  .btn.full{width:100%}
+
+  /* tables */
+  .tbl-wrap{border:1px solid var(--border);border-radius:6px;overflow:hidden;background:var(--white)}
+  table.grid{width:100%;border-collapse:collapse;font-size:10px}
+  table.grid th{
+    text-align:left;font-size:8.5px;font-weight:700;text-transform:uppercase;
+    letter-spacing:.3px;color:var(--muted);padding:4px 6px;
+    background:var(--gray-bg);border-bottom:1px solid var(--border);
+    position:sticky;top:0;white-space:nowrap;z-index:1;
+  }
+  table.grid td{padding:3px 6px;border-bottom:1px solid var(--gray-bg);vertical-align:middle}
+  table.grid tr:last-child td{border-bottom:0}
+  table.grid td.sno{font-family:var(--mono);font-size:9.5px;color:var(--muted);text-align:right}
+  table.grid td.uid{font-family:var(--mono);font-size:9px;color:var(--muted)}
+  table.grid td.name{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+
+  /* output */
+  pre.output{
+    background:var(--gray-bg);border:1px solid var(--border);border-radius:6px;
+    padding:8px;font-family:var(--mono);font-size:9.5px;line-height:1.5;
+    color:var(--text);white-space:pre;overflow-x:auto;margin:0;
+  }
+  pre.output:empty::before{content:"No data";color:var(--muted);font-family:inherit}
+
+  /* btn row */
+  .btnrow{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
+  .btnrow .btn{flex:1;min-width:80px}
+
+  /* empty / hint / err */
+  .empty{
+    color:var(--muted);font-size:10px;text-align:center;
+    padding:16px 6px;display:flex;flex-direction:column;
+    align-items:center;gap:6px;
+  }
+  .empty svg{width:20px;height:20px;opacity:.5}
+  .hint{font-size:10px;color:var(--muted);line-height:1.4;margin-top:4px}
+  .hint code{
+    font-family:var(--mono);font-size:9.5px;background:var(--gray-bg);
+    padding:1px 4px;border-radius:3px;color:var(--dark-teal);
+  }
+  .err{color:#b91c1c;font-size:10px;margin-top:4px;padding:4px 6px;background:#fee2e2;border-radius:4px}
+  .err:empty{display:none}
+
+  /* push */
+  .push-status{
+    margin-top:6px;padding:6px 8px;border:1px solid var(--border);
+    border-radius:6px;background:var(--gray-bg);font-family:var(--mono);
+    font-size:9.5px;color:var(--muted);white-space:pre-wrap;
+    overflow-wrap:anywhere;min-height:32px;line-height:1.4;
+  }
+  .push-status.ok{color:var(--dark-teal);border-color:var(--dark-teal-soft);background:var(--teal-soft)}
+  .push-status.err{color:#b91c1c;border-color:#fca5a5;background:#fee2e2}
+
+  /* toast */
+  #toast{
+    position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));
+    transform:translate(-50%,14px);z-index:100;
+    background:var(--black);color:var(--white);
+    padding:8px 14px;border-radius:99px;font-size:10px;font-weight:600;
+    opacity:0;pointer-events:none;transition:.22s;white-space:nowrap;
+    max-width:calc(100vw - 30px);text-align:center;overflow:hidden;
+    text-overflow:ellipsis;box-shadow:0 4px 12px rgba(15,23,42,.25);
+  }
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+
+  /* footer */
+  footer{
+    padding:4px 8px;padding-bottom:calc(4px + env(safe-area-inset-bottom));
+    background:var(--surface);border-top:1px solid var(--border);
+    font-size:9px;color:var(--muted);flex-shrink:0;font-family:var(--mono);
+    display:flex;align-items:center;justify-content:center;gap:4px;
+  }
+  footer svg{width:9px;height:9px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo"><i data-lucide="building-2"></i></div>
+  <h1>Organization Extractor</h1>
+  <span class="badge" id="badge">
+    <span class="dot"></span>
+    <span id="badgeText">ready</span>
+  </span>
+</header>
+
+<div class="progress" id="progress" hidden><div class="progress-bar"></div></div>
+
+<main>
+  <nav class="tabbar" id="tabbar">
+    <button class="tab active" data-tab="load"><i data-lucide="upload"></i>Load</button>
+    <button class="tab" data-tab="preview"><i data-lucide="list"></i>Preview</button>
+    <button class="tab" data-tab="hospitals"><i data-lucide="hospital"></i>Hospitals</button>
+    <button class="tab" data-tab="unclass"><i data-lucide="alert-triangle"></i>Unclass</button>
+    <button class="tab" data-tab="json"><i data-lucide="braces"></i>JSON</button>
+    <button class="tab" data-tab="sql"><i data-lucide="file-code"></i>SQL</button>
+    <button class="tab" data-tab="push"><i data-lucide="cloud-upload"></i>Push</button>
+  </nav>
+
+  <div class="panels">
+
+    <!-- LOAD -->
+    <section class="panel active" data-panel="load">
+      <div class="card">
+        <h2>Load organization tree</h2>
+        <label class="dz" id="dropzone" for="fileInput">
+          <input id="fileInput" type="file" accept=".html,.htm,text/html" hidden>
+          <span class="dz-icon"><i data-lucide="upload"></i></span>
+          <span class="dz-title">Choose or drop HTML tree</span>
+          <span class="dz-sub">Flattened to uid / name / type / ownership</span>
+        </label>
+        <div class="err" id="err"></div>
+      </div>
+    </section>
+
+    <!-- PREVIEW -->
+    <section class="panel" data-panel="preview">
+      <div class="card">
+        <h2>Preview · flat list</h2>
+        <div class="pills" id="summaryBar" style="margin-bottom:6px"></div>
+        <div id="preview"></div>
+      </div>
+    </section>
+
+    <!-- HOSPITALS -->
+    <section class="panel" data-panel="hospitals">
+      <div class="card">
+        <h2>Hospitals</h2>
+        <div id="hospitalContent"></div>
+      </div>
+    </section>
+
+    <!-- UNCLASSIFIED -->
+    <section class="panel" data-panel="unclass">
+      <div class="card">
+        <h2>Unclassified — no type match</h2>
+        <div id="unclassifiedContent"></div>
+      </div>
+    </section>
+
+    <!-- JSON -->
+    <section class="panel" data-panel="json">
+      <div class="card">
+        <h2>JSON output</h2>
+        <pre class="output" id="output"></pre>
+        <div class="btnrow">
+          <button class="btn ghost" id="copyBtn" type="button"><i data-lucide="copy"></i>Copy</button>
+          <button class="btn ghost" id="downloadBtn" type="button"><i data-lucide="download"></i>Download</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SQL -->
+    <section class="panel" data-panel="sql">
+      <div class="card">
+        <h2>Organization upsert SQL</h2>
+        <div class="pills" id="orgSqlStats" style="margin-bottom:6px"></div>
+        <pre class="output" id="orgSqlOut"></pre>
+        <div class="btnrow">
+          <button class="btn ghost" id="rebuildOrgSqlBtn" type="button"><i data-lucide="refresh-cw"></i>Rebuild</button>
+          <button class="btn ghost" id="copyOrgSqlBtn" type="button"><i data-lucide="copy"></i>Copy</button>
+          <button class="btn ghost" id="dlOrgSqlBtn" type="button"><i data-lucide="download"></i>Download</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- PUSH -->
+    <section class="panel" data-panel="push">
+      <div class="card">
+        <h2>Push to database</h2>
+        <label class="field">
+          <span>X-API-Key</span>
+          <input id="apiKeyInput" type="password" placeholder="paste your key" autocomplete="off" spellcheck="false">
+        </label>
+        <div class="hint" style="margin-bottom:6px">
+          POST <code>https://jebar-data.vercel.app/api/db-batch</code> · <span id="pushCount"></span>
+        </div>
+        <button class="btn full" id="pushBtn" type="button">
+          <i data-lucide="cloud-upload"></i><span>Push to database</span>
+        </button>
+        <div class="push-status" id="pushStatus">Enter the X-API-Key above and click Push.</div>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<footer>
+  <i data-lucide="activity"></i>
+  <span id="footerStats">Organization Extractor · v1.0 · no data loaded</span>
+</footer>
+
+<div id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+
+  /* ---------- element refs ---------- */
+  const els = {};
+  ['fileInput','dropzone','preview','summaryBar',
+   'hospitalContent','unclassifiedContent',
+   'output','copyBtn','downloadBtn',
+   'orgSqlStats','orgSqlOut','rebuildOrgSqlBtn','copyOrgSqlBtn','dlOrgSqlBtn',
+   'apiKeyInput','pushBtn','pushCount','pushStatus',
+   'toast','badge','badgeText','progress','err','footerStats'
+  ].forEach((id) => { els[id] = $(id); });
+
+  /* ---------- classification rules (unchanged) ---------- */
+  const TYPE_RULES = [
+    { re: /\bfederal\s+ministry\s+of\s+health\b/, type: 'Federal' },
+    { re: /\bhealth[\s\-]*cent(?:er|re)s?\b/, type: 'Health Center' },
+    { re: /\bhealthe[\s\-]*cent(?:er|re)s?\b/, type: 'Health Center' },
+    { re: /\bspeciali?ty[\s\-]*cent(?:er|re)s?\b/, type: 'Health Center' },
+    { re: /\bhealth[\s\-]*(?:posts?|poste|poset)\b/, type: 'Health Post' },
+    { re: /\bhelth[\s\-]*posts?\b/, type: 'Health Post' },
+    { re: /\bhealh[\s\-]*posts?\b/, type: 'Health Post' },
+    { re: /\bh\s*\/\s*posts?\b/, type: 'Health Post' },
+    { re: /\bhospitals?\b/, type: 'Hospital' },
+    { re: /\b(?:clinics?|clincs?|clunics?|clinices?|cilincs?|cilnics?|clinecs?|cilinics?|cliics?|clincls?|clinicas?)\b/, type: 'Clinic' },
+    { re: /\bphcus?\b/, type: 'PHCU' },
+    { re: /\bprimary\b(?!\s+school)/, type: 'Health Center' },
+    { re: /\bhc\b/, type: 'Health Center' },
+    { re: /\bh\.c\.?\b/, type: 'Health Center' },
+    { re: /\bh\s*\/\s*c\b/, type: 'Health Center' },
+    { re: /\bhp\b/, type: 'Health Post' },
+    { re: /\bh\.p\.?\b/, type: 'Health Post' },
+    { re: /\bh\s*\/\s*p\b/, type: 'Health Post' },
+    { re: /\bhealth$/, type: 'Health Post' },
+    { re: /\bcity\s+administration\b/, type: 'Region' },
+    { re: /\bregion(?:al)?\b/, type: 'Region' },
+    { re: /\bfederal\b/, type: 'Country' },
+    { re: /\btown\s+admin(?:i(?:ni)?stration)?\b/, type: 'Woreda' },
+    { re: /\btown\b/, type: 'Woreda' },
+    { re: /\bworeda\b/, type: 'Woreda' },
+    { re: /\bworda\b/, type: 'Woreda' },
+    { re: /\bzone\b/, type: 'Zone' }
+  ];
+
+  function classifyType(name) {
+    const n = String(name || '').toLowerCase().replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+    for (const rule of TYPE_RULES) if (rule.re.test(n)) return rule.type;
+    return '';
+  }
+
+  const OWNERSHIP_BY_TYPE = {
+    'Health Center': 'Public', 'Health Post': 'Public',
+    'Hospital': 'Public', 'Clinic': 'Private'
+  };
+  const OWNERSHIP_OVERRIDES = [
+    'mufti primary hospital', 'niko primary hospital',
+    'yegna primary hospital', 'degebon primary hospital'
+  ];
+  function classifyOwnership(type, name) {
+    const n = String(name || '').toLowerCase().replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+    if (OWNERSHIP_OVERRIDES.includes(n)) return 'Private';
+    return OWNERSHIP_BY_TYPE[type] || '';
+  }
+
+  /* ---------- helpers ---------- */
+  const fmt = (n) => Number(n).toLocaleString();
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const sqlStr = (v) => {
+    if (v === null || v === undefined) return 'NULL';
+    return "'" + String(v).replace(/'/g, "''") + "'";
+  };
+
+  /* ---------- SQL builder (unchanged) ---------- */
+  const ORG_CHUNK_SIZE = 400;
+  function buildOrganizationUpsertSQL(items, opts) {
+    opts = opts || {};
+    const chunkSize = opts.chunkSize || ORG_CHUNK_SIZE;
+    const table = opts.table || 'organization';
+
+    const rows = [];
+    let skipped = 0;
+    for (const it of items || []) {
+      if (!it || !it.uid || !it.name) { skipped++; continue; }
+      rows.push({
+        uid: String(it.uid), name: String(it.name),
+        type: String(it.type || ''), ownership: String(it.ownership || '')
+      });
+    }
+
+    const statements = [];
+    for (let i = 0; i < rows.length; i += chunkSize) {
+      const slice = rows.slice(i, i + chunkSize);
+      const valuesList = slice.map(r =>
+        '  (' + [sqlStr(r.uid), sqlStr(r.name), sqlStr(r.type), sqlStr(r.ownership)].join(', ') + ')'
+      ).join(',\n');
+      statements.push(
+        `INSERT INTO ${table} (uid, name, type, ownership) VALUES\n` +
+        valuesList + '\n' +
+        'ON CONFLICT(uid) DO UPDATE SET\n' +
+        '  name      = excluded.name,\n' +
+        '  type      = excluded.type,\n' +
+        '  ownership = excluded.ownership;'
+      );
+    }
+
+    const sql = rows.length
+      ? 'PRAGMA foreign_keys = ON;\nBEGIN TRANSACTION;\n\n' +
+        statements.join('\n\n') + '\n\nCOMMIT;\n'
+      : '-- nothing to upsert\n';
+
+    return { sql, statements, rowCount: rows.length, chunkCount: statements.length, skipped };
+  }
+
+  /* ---------- STATE (unchanged interface) ---------- */
+  const STATE = {
+    items: [], byType: {}, byOwnership: {},
+    stats: { total: 0, typed: 0, unclassified: 0, public: 0, private: 0, duplicates: 0, skipped: 0 },
+    lastFile: null,
+    organizationUpsert: null,
+    getByType(type) { return this.byType[type] || []; },
+    getByOwnership(o) { return this.byOwnership[o] || []; },
+    hospitals() { return this.getByType('Hospital'); },
+    unclassified() { return this.getByType(''); },
+    buildOrganizationUpsertSQL(opts) { return buildOrganizationUpsertSQL(this.items, opts); },
+    rebuild(items, meta) {
+      this.items = items.slice();
+      this.byType = {}; this.byOwnership = {};
+      for (const it of items) {
+        const t = it.type || '';
+        (this.byType[t] = this.byType[t] || []).push(it);
+        const o = it.ownership || '';
+        (this.byOwnership[o] = this.byOwnership[o] || []).push(it);
+      }
+      const unclassified = this.getByType('').length;
+      this.stats = {
+        total: items.length, typed: items.length - unclassified, unclassified,
+        public: this.getByOwnership('Public').length,
+        private: this.getByOwnership('Private').length,
+        duplicates: (meta && meta.duplicates) || 0,
+        skipped: (meta && meta.skipped) || 0
+      };
+      if (meta && meta.fileName !== undefined) this.lastFile = meta.fileName;
+      this.organizationUpsert = buildOrganizationUpsertSQL(this.items, null);
+    }
+  };
+  window.DHISExtractorState = STATE;
+
+  /* ---------- local UI state ---------- */
+  let allItems = [];
+  let duplicates = 0;
+  let skipped = 0;
+
+  /* ---------- icons ---------- */
+  function refreshIcons() {
+    if (typeof lucide !== 'undefined' && lucide.createIcons) {
+      try { lucide.createIcons(); } catch(e) {}
+    }
+  }
+  refreshIcons();
+
+  /* ---------- header/progress helpers ---------- */
+  function setBadge(kind, text) {
+    els.badge.className = 'badge' + (kind ? ' ' + kind : '');
+    els.badgeText.textContent = text || '';
+  }
+  function setProgress(visible) {
+    els.progress.hidden = !visible;
+  }
+  function updateFooter() {
+    const st = STATE.stats;
+    if (st.total > 0) {
+      els.footerStats.textContent = 'Org · ' + fmt(st.total) + ' items · ' +
+        fmt(st.typed) + ' typed · ' + fmt(st.unclassified) + ' unclass';
+    } else {
+      els.footerStats.textContent = 'Organization Extractor · v1.0 · no data loaded';
+    }
+  }
+
+  /* ---------- toast ---------- */
+  let toastTimer;
+  function toast(msg, ms = 2500) {
+    els.toast.textContent = msg;
+    els.toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => els.toast.classList.remove('show'), ms);
+  }
+
+  /* ---------- clipboard ---------- */
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (_) {}
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+    document.body.appendChild(ta);
+    ta.focus(); ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (_) {}
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  /* ---------- tab switching ---------- */
+  function switchTab(tabName) {
+    document.querySelectorAll('.tab').forEach(b => {
+      b.classList.toggle('active', b.dataset.tab === tabName);
+    });
+    document.querySelectorAll('.panel').forEach(p => {
+      p.classList.toggle('active', p.dataset.panel === tabName);
+    });
+  }
+  document.querySelectorAll('.tab').forEach(b => {
+    b.addEventListener('click', () => switchTab(b.dataset.tab));
+  });
+
+  /* ---------- summary pills ---------- */
+  function renderSummaryBar() {
+    const items = allItems;
+    if (!items.length) { els.summaryBar.innerHTML = ''; return; }
+
+    const counts = new Map();
+    for (const it of items) {
+      const key = it.type || '';
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    const ownershipCounts = new Map();
+    for (const it of items) {
+      if (!it.ownership) continue;
+      ownershipCounts.set(it.ownership, (ownershipCounts.get(it.ownership) || 0) + 1);
+    }
+    const unclassified = counts.get('') || 0;
+    const classified = items.length - unclassified;
+    const publicCount = ownershipCounts.get('Public') || 0;
+    const privateCount = ownershipCounts.get('Private') || 0;
+
+    let h = '';
+    h += `<span class="pill total">Total <span class="num">${fmt(items.length)}</span></span>`;
+    h += `<span class="pill">Typed <span class="num">${fmt(classified)}</span></span>`;
+    if (unclassified > 0) {
+      h += `<span class="pill warn">Unclass <span class="num">${fmt(unclassified)}</span></span>`;
+    } else {
+      h += `<span class="pill">Unclass <span class="num">0</span></span>`;
+    }
+    if (publicCount > 0) h += `<span class="pill">Public <span class="num">${fmt(publicCount)}</span></span>`;
+    if (privateCount > 0) h += `<span class="pill">Private <span class="num">${fmt(privateCount)}</span></span>`;
+
+    const seen = new Set();
+    for (const rule of TYPE_RULES) {
+      const t = rule.type;
+      if (!t || seen.has(t)) continue;
+      seen.add(t);
+      const c = counts.get(t) || 0;
+      if (c === 0) continue;
+      h += `<span class="pill">${esc(t)} <span class="num">${fmt(c)}</span></span>`;
+    }
+    els.summaryBar.innerHTML = h;
+  }
+
+  /* ---------- parsing (unchanged) ---------- */
+  function parseTree(html) {
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    const items = [];
+    const seenUids = new Set();
+    let dups = 0, skips = 0;
+
+    function findImmediateAnchor(li) {
+      for (const child of li.children) {
+        if (child.tagName === 'UL') break;
+        if (child.tagName === 'A') return child;
+        const a = child.querySelector('a');
+        if (a) return a;
+      }
+      return null;
+    }
+    function directChildULs(li) {
+      const out = [];
+      for (const child of li.children) if (child.tagName === 'UL') out.push(child);
+      return out;
+    }
+    function directChildLIs(ul) {
+      const out = [];
+      for (const child of ul.children) if (child.tagName === 'LI') out.push(child);
+      return out;
+    }
+    function walkLi(li, level) {
+      const id = li.id || '';
+      if (id.startsWith('orgUnit')) {
+        const uid = id.slice('orgUnit'.length);
+        if (uid) {
+          const anchor = findImmediateAnchor(li);
+          const name = anchor ? (anchor.textContent || '').trim() : '';
+          if (name) {
+            if (seenUids.has(uid)) dups++;
+            else {
+              seenUids.add(uid);
+              const type = classifyType(name);
+              items.push({ uid, name, type, ownership: classifyOwnership(type, name), level });
+            }
+          } else skips++;
+        } else skips++;
+      }
+      directChildULs(li).forEach((ul) => {
+        directChildLIs(ul).forEach((childLi) => walkLi(childLi, level + 1));
+      });
+    }
+
+    const allULs = container.querySelectorAll('ul');
+    const topULs = Array.from(allULs).filter((ul) => {
+      let p = ul.parentElement;
+      while (p && p !== container) {
+        if (p.tagName === 'UL') return false;
+        p = p.parentElement;
+      }
+      return true;
+    });
+    topULs.forEach((ul) => directChildLIs(ul).forEach((li) => walkLi(li, 1)));
+
+    return { items, duplicates: dups, skipped: skips };
+  }
+
+  /* ---------- output formatting ---------- */
+  function formatOutput(items) {
+    const arr = items.map((it) => ({
+      uid: it.uid, name: it.name, type: it.type, ownership: it.ownership
+    }));
+    return JSON.stringify(arr, null, 2);
+  }
+
+  /* ---------- rendering ---------- */
+  function renderPreview() {
+    const items = allItems;
+    const shown = Math.min(items.length, 300);
+
+    if (!items.length) {
+      els.preview.innerHTML = '<div class="empty"><i data-lucide="inbox"></i>Load an HTML file first</div>';
+      refreshIcons();
+      return;
+    }
+
+    let h = '<div class="tbl-wrap"><table class="grid">';
+    h += '<thead><tr><th>#</th><th>Name</th><th>Type</th><th>Ownership</th><th>UID</th></tr></thead><tbody>';
+
+    items.slice(0, shown).forEach((it, i) => {
+      h += '<tr>';
+      h += `<td class="sno">${i + 1}</td>`;
+      h += `<td class="name" title="${esc(it.name)}">${esc(it.name)}</td>`;
+      h += `<td><span class="type-tag" data-type="${esc(it.type || '')}">${esc(it.type || '—')}</span></td>`;
+      h += `<td><span class="ownership-tag" data-ownership="${esc(it.ownership || '')}">${esc(it.ownership || '—')}</span></td>`;
+      h += `<td class="uid">${esc(it.uid)}</td>`;
+      h += '</tr>';
+    });
+
+    h += '</tbody></table></div>';
+
+    if (items.length > shown) {
+      h += `<div class="hint">Showing first ${shown} of ${items.length.toLocaleString()} — copy/download for the complete list.</div>`;
+    }
+    els.preview.innerHTML = h;
+  }
+
+  function renderHospitals() {
+    const hospitals = allItems.filter((it) => it.type === 'Hospital');
+    if (!allItems.length) {
+      els.hospitalContent.innerHTML = '<div class="empty"><i data-lucide="inbox"></i>Load an HTML file first</div>';
+      refreshIcons(); return;
+    }
+    if (!hospitals.length) {
+      els.hospitalContent.innerHTML = '<div class="empty"><i data-lucide="check-circle-2"></i>No hospitals found</div>';
+      refreshIcons(); return;
+    }
+
+    const shown = Math.min(hospitals.length, 300);
+    let h = '<div class="tbl-wrap"><table class="grid">';
+    h += '<thead><tr><th>#</th><th>Name</th><th>Ownership</th><th>UID</th></tr></thead><tbody>';
+    hospitals.slice(0, shown).forEach((it, i) => {
+      h += '<tr>';
+      h += `<td class="sno">${i + 1}</td>`;
+      h += `<td class="name" title="${esc(it.name)}">${esc(it.name)}</td>`;
+      h += `<td><span class="ownership-tag" data-ownership="${esc(it.ownership || '')}">${esc(it.ownership || '—')}</span></td>`;
+      h += `<td class="uid">${esc(it.uid)}</td>`;
+      h += '</tr>';
+    });
+    h += '</tbody></table></div>';
+    if (hospitals.length > shown) {
+      h += `<div class="hint">Showing first ${shown} of ${fmt(hospitals.length)}.</div>`;
+    }
+    els.hospitalContent.innerHTML = h;
+  }
+
+  function renderUnclassified() {
+    const unclassified = allItems.filter((it) => !it.type);
+    if (!allItems.length) {
+      els.unclassifiedContent.innerHTML = '<div class="empty"><i data-lucide="inbox"></i>Load an HTML file first</div>';
+      refreshIcons(); return;
+    }
+    if (!unclassified.length) {
+      els.unclassifiedContent.innerHTML = '<div class="empty"><i data-lucide="check-circle-2"></i>All items classified</div>';
+      refreshIcons(); return;
+    }
+    const shown = Math.min(unclassified.length, 300);
+    let h = '<div class="tbl-wrap"><table class="grid">';
+    h += '<thead><tr><th>#</th><th>Name</th><th>UID</th></tr></thead><tbody>';
+    unclassified.slice(0, shown).forEach((it, i) => {
+      h += '<tr>';
+      h += `<td class="sno">${i + 1}</td>`;
+      h += `<td class="name" title="${esc(it.name)}">${esc(it.name)}</td>`;
+      h += `<td class="uid">${esc(it.uid)}</td>`;
+      h += '</tr>';
+    });
+    h += '</tbody></table></div>';
+    if (unclassified.length > shown) {
+      h += `<div class="hint">Showing first ${shown} of ${fmt(unclassified.length)} — refine type rules for the full list.</div>`;
+    }
+    els.unclassifiedContent.innerHTML = h;
+  }
+
+  function renderOutput() {
+    if (!allItems.length) { els.output.textContent = ''; return; }
+    const full = formatOutput(allItems);
+    const preview = allItems.slice(0, 100);
+    const previewText = JSON.stringify(preview.map(it => ({
+      uid: it.uid, name: it.name, type: it.type, ownership: it.ownership
+    })), null, 2);
+    els.output.textContent = allItems.length > 100
+      ? previewText + '\n\n… ' + fmt(allItems.length - 100) + ' more items — use Copy or Download for the full file.'
+      : full;
+  }
+
+  function renderOrgUpsert() {
+    const up = STATE.organizationUpsert;
+    if (!up || !up.rowCount) {
+      els.orgSqlStats.innerHTML = '';
+      els.orgSqlOut.textContent = '';
+      els.pushCount.textContent = '';
+      return;
+    }
+    els.orgSqlOut.textContent = up.sql.length > 2000 ? up.sql.slice(0, 2000) + '\n…' : up.sql;
+
+    let h = '';
+    h += `<span class="pill total">Rows <span class="num">${fmt(up.rowCount)}</span></span>`;
+    h += `<span class="pill">Chunks <span class="num">${fmt(up.chunkCount)}</span></span>`;
+    if (up.skipped) h += `<span class="pill warn">Skipped <span class="num">${fmt(up.skipped)}</span></span>`;
+    h += `<span class="pill">Chars <span class="num">${fmt(up.sql.length)}</span></span>`;
+    els.orgSqlStats.innerHTML = h;
+
+    els.pushCount.textContent =
+      fmt(up.chunkCount) + ' statement' + (up.chunkCount === 1 ? '' : 's') +
+      ' · ' + fmt(up.rowCount) + ' rows';
+  }
+
+  /* ---------- push ---------- */
+  const DB_BATCH_URL = 'https://jebar-data.vercel.app/api/db-batch';
+  const API_KEY_STORAGE_KEY = 'dhis-extractor-api-key';
+
+  async function pushToDatabase() {
+    const up = STATE.organizationUpsert;
+    if (!up || !up.statements || !up.statements.length) {
+      toast('Nothing to push — load a file first');
+      els.pushStatus.textContent = '✗ Nothing to push — load a file first';
+      els.pushStatus.className = 'push-status err';
+      return;
+    }
+
+    const apiKey = (els.apiKeyInput.value || '').trim();
+    if (!apiKey) {
+      toast('Enter the X-API-Key first');
+      els.pushStatus.textContent = '✗ Enter the X-API-Key first';
+      els.pushStatus.className = 'push-status err';
+      els.apiKeyInput.focus();
+      return;
+    }
+    try { localStorage.setItem(API_KEY_STORAGE_KEY, apiKey); } catch (_) {}
+
+    els.pushBtn.disabled = true;
+    els.pushStatus.textContent =
+      'Sending ' + fmt(up.chunkCount) + ' statement(s) covering ' +
+      fmt(up.rowCount) + ' row(s)…';
+    els.pushStatus.className = 'push-status';
+
+    const started = Date.now();
+    try {
+      const res = await fetch(DB_BATCH_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-API-Key': apiKey },
+        body: JSON.stringify({ statements: up.statements })
+      });
+
+      const elapsed = ((Date.now() - started) / 1000).toFixed(2);
+      let text = '';
+      let data = null;
+      try { text = await res.text(); data = text ? JSON.parse(text) : null; } catch (_) {}
+
+      if (!res.ok) {
+        const err = (data && data.error) || text || ('HTTP ' + res.status);
+        els.pushStatus.textContent = '✗ Push failed (HTTP ' + res.status + ') after ' + elapsed + 's\n' + err;
+        els.pushStatus.className = 'push-status err';
+        toast('Push failed: ' + err);
+        return;
+      }
+
+      const stmts = (data && typeof data.statements === 'number') ? data.statements : up.chunkCount;
+      const changes = (data && typeof data.changes === 'number') ? data.changes : 0;
+
+      els.pushStatus.textContent =
+        '✓ Pushed ' + fmt(stmts) + ' statement(s) · ' + fmt(changes) +
+        ' row(s) affected · ' + elapsed + 's';
+      els.pushStatus.className = 'push-status ok';
+      toast('Pushed ✓ ' + fmt(changes) + ' changes');
+    } catch (err) {
+      const elapsed = ((Date.now() - started) / 1000).toFixed(2);
+      els.pushStatus.textContent = '✗ Network error after ' + elapsed + 's: ' +
+        ((err && err.message) || String(err));
+      els.pushStatus.className = 'push-status err';
+      toast('Network error');
+    } finally {
+      els.pushBtn.disabled = false;
+    }
+  }
+
+  /* ---------- file handling ---------- */
+  function handleFile(file) {
+    if (!file) return;
+    setBadge('loading', 'reading…');
+    setProgress(true);
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const html = String(reader.result || '');
+        const result = parseTree(html);
+        allItems = result.items;
+        duplicates = result.duplicates;
+        skipped = result.skipped;
+
+        if (!allItems.length) {
+          toast('No orgUnit entries found in the snippet');
+          setBadge('error', 'no match');
+          setProgress(false);
+          return;
+        }
+
+        STATE.rebuild(allItems, {
+          duplicates, skipped, fileName: file.name
+        });
+
+        els.err.textContent = '';
+        setBadge('ok', fmt(allItems.length) + ' unique');
+        setProgress(false);
+        updateFooter();
+
+        const typed = allItems.filter(it => it.type).length;
+        const unclassified = allItems.length - typed;
+        const parts = ['Extracted ' + fmt(allItems.length) + ' unique orgUnits'];
+        if (typed) parts.push(fmt(typed) + ' typed');
+        if (unclassified > 0) parts.push(fmt(unclassified) + ' unclassified');
+        if (duplicates > 0) parts.push(duplicates + ' duplicate' + (duplicates === 1 ? '' : 's') + ' skipped');
+        if (skipped > 0) parts.push(skipped + ' skipped');
+        toast(parts.join(' · '));
+
+        renderSummaryBar();
+        renderPreview();
+        renderHospitals();
+        renderUnclassified();
+        renderOutput();
+        renderOrgUpsert();
+        refreshIcons();
+
+        els.pushStatus.textContent = 'Enter the X-API-Key above and click Push.';
+        els.pushStatus.className = 'push-status';
+
+        // Auto-switch to Preview tab
+        switchTab('preview');
+      } catch (err) {
+        console.error(err);
+        els.err.textContent = 'Parse failed: ' + err.message;
+        setBadge('error', 'error');
+        setProgress(false);
+        toast('Parse failed: ' + err.message);
+      }
+    };
+    reader.onerror = () => {
+      toast('Could not read the file');
+      setBadge('error', 'error');
+      setProgress(false);
+    };
+    reader.readAsText(file);
+  }
+
+  /* ---------- events ---------- */
+  els.fileInput.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    els.fileInput.value = '';
+    handleFile(file);
+  });
+
+  ['dragenter','dragover'].forEach((ev) => {
+    els.dropzone.addEventListener(ev, (e) => {
+      e.preventDefault();
+      els.dropzone.classList.add('drag');
+    });
+  });
+  ['dragleave','drop'].forEach((ev) => {
+    els.dropzone.addEventListener(ev, (e) => {
+      e.preventDefault();
+      els.dropzone.classList.remove('drag');
+    });
+  });
+  els.dropzone.addEventListener('drop', (e) => {
+    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (file) handleFile(file);
+  });
+
+  async function copyOutput() {
+    if (!allItems.length) { toast('Nothing to copy'); return; }
+    const text = formatOutput(allItems);
+    const ok = await copyText(text);
+    toast(ok ? 'Copied ' + fmt(text.length) + ' chars ✓' : 'Copy failed');
+  }
+  function downloadOutput() {
+    if (!allItems.length) { toast('Nothing to download'); return; }
+    const text = formatOutput(allItems);
+    const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'orgUnits.json';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast('Downloaded orgUnits.json');
+  }
+
+  els.rebuildOrgSqlBtn.addEventListener('click', () => {
+    if (!allItems.length) { toast('Load a file first'); return; }
+    STATE.organizationUpsert = STATE.buildOrganizationUpsertSQL();
+    renderOrgUpsert();
+    refreshIcons();
+    toast('Rebuilt org SQL · ' + fmt(STATE.organizationUpsert.rowCount) + ' rows');
+  });
+
+  els.copyOrgSqlBtn.addEventListener('click', async () => {
+    const up = STATE.organizationUpsert;
+    if (!up || !up.sql) { toast('Nothing to copy'); return; }
+    const ok = await copyText(up.sql);
+    toast(ok ? 'Copied SQL (' + fmt(up.sql.length) + ' chars) ✓' : 'Copy failed');
+  });
+
+  els.dlOrgSqlBtn.addEventListener('click', () => {
+    const up = STATE.organizationUpsert;
+    if (!up || !up.sql) { toast('Nothing to download'); return; }
+    const blob = new Blob([up.sql], { type: 'application/sql;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'organization-upsert.sql';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast('Downloaded organization-upsert.sql');
+  });
+
+  els.pushBtn.addEventListener('click', pushToDatabase);
+
+  els.apiKeyInput.addEventListener('change', () => {
+    try { localStorage.setItem(API_KEY_STORAGE_KEY, els.apiKeyInput.value.trim()); } catch (_) {}
+  });
+  try {
+    const saved = localStorage.getItem(API_KEY_STORAGE_KEY);
+    if (saved) els.apiKeyInput.value = saved;
+  } catch (_) {}
+
+  els.copyBtn.addEventListener('click', copyOutput);
+  els.downloadBtn.addEventListener('click', downloadOutput);
+
+  /* ---------- initial render ---------- */
+  renderSummaryBar();
+  renderPreview();
+  renderHospitals();
+  renderUnclassified();
+  updateFooter();
+  refreshIcons();
+})();
+</script>
+</body>
+</html>
